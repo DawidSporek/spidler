@@ -1,0 +1,47 @@
+// Regions, specializations and abilities for the extended campaign.
+const SpWorld=(()=>{
+  const regions=[
+    ['Równina Popiołów','ash'],['Ruiny Asterionu','ruin'],['Lodowa Otchłań','ice'],
+    ['Nekropolia','void'],['Płonąca Cytadela','fire'],['Brama Zaćmienia','eclipse'],
+    ['Szkarłatne Mokradła','ash'],['Kryształowe Archiwa','ice'],['Twierdza Echa','ruin'],
+    ['Las Umarłych Gwiazd','void'],['Kaldera Feniksa','fire'],['Srebrne Pustkowia','ice'],
+    ['Krypta Królów','void'],['Złamany Bastion','ruin'],['Morze Żaru','fire'],
+    ['Wybrzeże Mgły','ash'],['Pałac Zimy','ice'],['Ołtarz Nocy','void'],
+    ['Tron Płomieni','fire'],['Korona Zaćmienia','eclipse']
+  ];
+  const sites=['Brama','Szlak','Przełęcz','Ołtarz','Dziedziniec','Krypta','Wieża','Sanktuarium','Most','Bastion','Galeria','Fosa','Taras','Komnata','Archiwum','Zaułek','Forteca','Labirynt','Wrota','Tron'];
+  const bosses=['Król Popiołów','Strażnik Ruin','Władca Mrozu','Pan Cieni','Władca Żaru','Władca Zaćmienia'];
+  const abilityRows=[
+    [['Wir ostrza','spin',1.8,2],['Wstrząs ziemi','quake',2.4,3],['Furia strażnika','fury',2.8,2],['Pęknięcie areny','rupture',3.3,5]],
+    [['Fireball','fireball',1.9,1],['Płonący krąg','ringfire',2.2,3],['Deszcz meteorów','meteor',2.9,4],['Erupcja','eruption',3.5,5]],
+    [['Multishot','multishot',1.8,3],['Naładowany strzał','charged',2.5,1],['Deszcz strzał','arrowrain',2.8,4],['Salwa światła','volley',3.4,5]],
+    [['Lodowe kolce','iceground',1.9,2],['Lodowa nova','icenova',2.3,3],['Zamieć','blizzard',2.9,4],['Lodowiec','glacier',3.5,5]],
+    [['Wir furii','spin',1.7,3],['Rozłam','quake',2.4,3],['Gniew wojownika','fury',2.9,2],['Sejsmiczna fala','rupture',3.6,5]],
+    [['Piorun z góry','lightning',2,1],['Łańcuch burzy','chain',2.3,3],['Pole elektryczne','electric',2.9,4],['Nawałnica','thunder',3.5,5]],
+    [['Znak natury','nature',1.9,2],['Grad liści','multishot',2.4,3],['Deszcz strzał','arrowrain',2.9,4],['Korzenie','roots',3.5,5]]
+  ];
+  const unlocks=[5,12,25,40],cooldowns=[10,11.5,13,14.5],manaCosts=[20,25,30,35];
+  // Exactly one area ability per hero.
+  const areaIndex=[0,1,0,1,3,1,2];
+  const skills=id=>abilityRows[id].map(([name,fx,mult],i)=>({
+    name,fx,mult,targets:i===areaIndex[id]?8:1,level:unlocks[i],
+    cooldown:cooldowns[i],mana:manaCosts[i]
+  }));
+  const regionOf=stage=>Math.floor(stage/20);
+  const loc=stage=>{
+    const region=regionOf(stage),sub=stage%20,[name,theme]=regions[region];
+    const base=SP.locations.find(l=>l.theme===theme)||SP.locations[0];
+    return {name:sites[sub]+' · '+name,region,sub,theme,enemy:base.enemy,boss:bosses[SP.locations.indexOf(base)]+' · '+(sub+1)};
+  };
+  const xpNeed=level=>80+level*25;
+  const quests=[
+    {key:'kills',name:'Łowca potworów',icon:'†',base:12},
+    {key:'waves',name:'Oczyszczanie szlaku',icon:'⚑',base:5},
+    {key:'bosses',name:'Pogromca bossów',icon:'♜',base:2},
+    {key:'loot',name:'Zbieracz łupów',icon:'◇',base:6},
+    {key:'crafts',name:'Mistrz rzemiosła',icon:'⚒',base:2},
+    {key:'heals',name:'Wsparcie duchów',icon:'✧',base:5}
+  ];
+  const goal=(q,tier)=>Math.ceil(q.base*Math.pow(1.35,tier));
+  return {regions,loc,regionOf,skills,xpNeed,quests,goal,total:400};
+})();

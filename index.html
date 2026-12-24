@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#13111c">
+  <title>SPidler — Dark Fantasy Idle RPG</title>
+  <link rel="stylesheet" href="sp-style.css?v=2">
+  <link rel="stylesheet" href="sp-style-fantasy.css?v=2">
+  <link rel="stylesheet" href="sp-style-topheroes.css?v=33">
+</head>
+<body class="in-expedition">
+  <div class="shell">
+    <aside class="rail">
+      <div class="logo"><span class="logo-mark">✦</span><div>SPidler<small>DARK FANTASY RPG</small></div></div>
+      <div class="rail-label">MENU GRY</div>
+      <nav id="nav"></nav>
+      <div class="rail-profile"><span class="profile-mark">♜</span><div><b id="profile-name">Podróżnik</b><small>Profil gracza</small></div></div>
+    </aside>
+    <main>
+      <header class="top">
+        <div><div class="eyebrow">KRÓLESTWO SPIDLER</div><h1 id="page-title">Wyprawa</h1></div>
+        <div class="wallet"><span class="resource"><i>◈</i><b id="gold">0</b></span><span class="resource crystal"><i>◆</i><b id="gems">0</b></span><button class="player-profile" id="player-profile" title="Profil gracza"><canvas id="player-avatar" width="128" height="128"></canvas><span><b id="account-name"></b><small id="account-level"></small><strong>✦ <span id="power">0</span> CP</strong></span></button></div>
+      </header>
+      <section id="expedition">
+        <div class="arena">
+          <div class="arena-head"><div><div class="eyebrow accent" id="location-index"></div><h2 id="location-name"></h2></div><span class="live" id="battle-status">● WALKA</span></div>
+          <div id="hud-quests" class="hud-quests" aria-label="Aktywne misje"></div>
+          <div id="village-bar" class="village-bar" hidden></div>
+          <div id="village-drawer" class="village-drawer" hidden></div>
+          <div id="arena-hud" class="arena-hud" hidden></div>
+          <div id="arena-result" class="arena-result" hidden></div>
+          <div class="arena-image">
+            <canvas id="world3d" aria-hidden="true"></canvas>
+            <canvas id="battle" width="1000" height="420" aria-label="Pole automatycznej walki"></canvas>
+            <div class="wave-tag" id="wave-tag"></div>
+            <div id="overlay" class="overlay" hidden></div>
+          </div>
+          <div class="arena-foot">
+            <div class="wave-progress">
+              <div class="wp-top"><span class="wp-region" id="top-region-name"></span><button class="wp-map-btn" data-act="map" title="Mapa królestwa" aria-label="Otwórz mapę">⌖ Mapa</button></div>
+              <div id="wave-dots"></div>
+            </div>
+            <div class="controls"><button id="speed">×1</button><button id="fullscreen" title="Pełny ekran" aria-label="Przełącz pełny ekran">⛶</button></div>
+          </div>
+        </div>
+        <div class="panel team-panel">
+          <div class="panel-head"><div><div class="eyebrow">FORMACJA</div><h2>Drużyna <span class="badge" id="team-count"></span></h2></div><button id="manage-team">Zarządzaj ↗</button></div>
+          <div id="team-cards" class="team-cards"></div>
+        </div>
+        <div class="panel log-panel"><div class="eyebrow">DZIENNIK WALKI</div><div id="log"></div></div>
+      </section>
+      <div id="view-backdrop" hidden></div>
+      <div id="view-shell" hidden><button id="close-view" aria-label="Zamknij okno">✕</button><section id="view" class="panel view"></section></div>
+    </main>
+  </div>
+  <div id="toast" role="status"></div>
+  <script src="sp-data.js?v=24"></script><script src="sp-content.js?v=2"></script><script src="sp-field.js?v=27"></script><script src="sp-portraits.js?v=2"></script><script src="sp-art.js?v=5"></script><script src="sp-topheroes-assets.js?v=2"></script><script src="sp-topheroes.js?v=27"></script><script src="sp-worldmap.js?v=42"></script><script src="sp-village.js?v=4"></script><script src="sp-arena.js?v=1"></script><script src="sp-core.js?v=32"></script><script src="sp-cloud.js?v=1"></script><script src="sp-render3d.js?v=2"></script><script src="sp-game.js?v=37"></script>
+</body>
+</html>
+

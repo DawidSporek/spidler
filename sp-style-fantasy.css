@@ -1,0 +1,45 @@
+/* Warm gilding and cool enamel for the in-game controls. */
+body.in-expedition .rail{
+  background:linear-gradient(180deg,#26394be8,#172637f5);
+  border-top:1px solid #bd9767;
+  box-shadow:0 -3px 14px #16213480;
+}
+body.in-expedition .nav-btn{
+  color:#e7dfce;
+  text-shadow:0 1px 3px #162232;
+}
+body.in-expedition .nav-btn i{
+  color:#f3ca79;
+  filter:drop-shadow(0 2px 2px #122334);
+}
+body.in-expedition .nav-btn.active{
+  background:linear-gradient(#466377,#293f54);
+  border-color:#c49c64;
+  box-shadow:inset 0 -2px #e6bb70,inset 0 1px #ffffff22;
+}
+body.in-expedition .resource,
+body.in-expedition .player-profile{
+  background:linear-gradient(#304557eb,#1b2b3bea);
+  border-color:#a98c65;
+  box-shadow:inset 0 1px #ffffff28,0 2px 8px #111b2b88;
+}
+#view-shell{
+  background:linear-gradient(145deg,#30495af5,#1c2b3bf5);
+  border-color:#bd9865;
+  box-shadow:inset 0 1px #f8d69c55,0 12px 50px #101a2bb0;
+}
+#view-shell h2,#view-shell h3{
+  color:#f2d394;
+  text-shadow:0 2px #18283a;
+}
+#view-shell .info-box,#view-shell .item-detail,#view-shell .craft-box,
+#view-shell .roster-row,#view-shell .rank-row,#view-shell .quest-card{
+  background:linear-gradient(145deg,#304858,#223546);
+  border-color:#526578;
+}
+#view-shell .primary{
+  background:linear-gradient(#f7d58b,#ca9147);
+  border-color:#edc681;
+  color:#302535;
+  text-shadow:none;
+}
