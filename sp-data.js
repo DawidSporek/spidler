@@ -19,13 +19,18 @@ const SP = {
     {name:'Brama Zaćmienia',theme:'eclipse',enemy:'Widmo zaćmienia',boss:'Władca Zaćmienia',level:6}
   ],
   heroes:[
-    {name:'Kael',role:'Wojownik',sub:'Obrońca',skill:'Fala stali',type:'melee',color:'#e4b26e',hair:'#98704f',style:0},
-    {name:'Lyra',role:'Mag',sub:'Mag Ognia',skill:'Rozbłysk ognia',type:'fire',color:'#ff7042',hair:'#e48265',style:1},
-    {name:'Elynn',role:'Łucznik',sub:'Łowca',skill:'Deszcz światła',type:'ranged',color:'#75e6b0',hair:'#dfba78',style:2},
-    {name:'Neris',role:'Mag',sub:'Mag Lodu',skill:'Pęknięcie lodu',type:'ice',color:'#65caff',hair:'#a6d9ec',style:1},
-    {name:'Vor',role:'Wojownik',sub:'Berserker',skill:'Gniew wojownika',type:'melee',color:'#f4826a',hair:'#443346',style:2},
-    {name:'Iris',role:'Mag',sub:'Mag Błyskawic',skill:'Łańcuch burzy',type:'storm',color:'#bd8bff',hair:'#9679c5',style:0},
-    {name:'Sera',role:'Łucznik',sub:'Strażnik Lasu',skill:'Znak natury',type:'ranged',color:'#a5dc75',hair:'#f0d7b1',style:1}
+    {name:'Kael',role:'Wojownik',sub:'Obrońca',skill:'Fala stali',type:'melee',color:'#e4b26e',hair:'#98704f',style:0,rarity:0},
+    {name:'Lyra',role:'Mag',sub:'Mag Ognia',skill:'Rozbłysk ognia',type:'fire',color:'#ff7042',hair:'#e48265',style:1,rarity:1},
+    {name:'Elynn',role:'Łucznik',sub:'Łowca',skill:'Deszcz światła',type:'ranged',color:'#75e6b0',hair:'#dfba78',style:2,rarity:0},
+    {name:'Neris',role:'Mag',sub:'Mag Lodu',skill:'Pęknięcie lodu',type:'ice',color:'#65caff',hair:'#a6d9ec',style:1,rarity:1},
+    {name:'Vor',role:'Wojownik',sub:'Berserker',skill:'Gniew wojownika',type:'melee',color:'#f4826a',hair:'#443346',style:2,rarity:2},
+    {name:'Iris',role:'Mag',sub:'Mag Błyskawic',skill:'Łańcuch burzy',type:'storm',color:'#bd8bff',hair:'#9679c5',style:0,rarity:3},
+    {name:'Sera',role:'Łucznik',sub:'Strażnik Lasu',skill:'Znak natury',type:'ranged',color:'#a5dc75',hair:'#f0d7b1',style:1,rarity:4},
+    {name:'Doran',role:'Wojownik',sub:'Paladyn Młota',skill:'Młot Światła',type:'melee',color:'#f5cf5e',hair:'#d9b26f',style:0,rarity:2},
+    {name:'Vex',role:'Łucznik',sub:'Kusznik Cienia',skill:'Salwa Bełtów',type:'ranged',color:'#70d6ff',hair:'#2f3545',style:2,rarity:1},
+    {name:'Malakor',role:'Mag',sub:'Nekromanta',skill:'Żniwo Dusz',type:'storm',color:'#c96bff',hair:'#dce3f0',style:1,rarity:3},
+    {name:'Astrid',role:'Wojownik',sub:'Walkiria Włóczni',skill:'Szarża Walkirii',type:'melee',color:'#ff9654',hair:'#ffe27a',style:1,rarity:4},
+    {name:'Nyx',role:'Wojownik',sub:'Skrytobójca',skill:'Taniec Ostrzy',type:'melee',color:'#ff5c7a',hair:'#252033',style:2,rarity:3}
   ],
   summons:[
     {name:'Iskra Życia',color:'#72efac',heal:12,cost:120,stage:2},
@@ -35,7 +40,7 @@ const SP = {
   stats:['atak','siła','zręczność','inteligencja','wytrzymałość','obrona'],
   statLabels:{atak:'Atak',siła:'Siła',zręczność:'Zręczność',inteligencja:'Inteligencja',wytrzymałość:'Wytrzymałość',obrona:'Obrona'}
 };
-SP.heroes.forEach((h,i)=>h.eye=['#63a9bd','#e89d45','#72aa70','#88d8ee','#b45861','#ab86e1','#d5a548'][i]);
+SP.heroes.forEach((h,i)=>h.eye=['#63a9bd','#e89d45','#72aa70','#88d8ee','#b45861','#ab86e1','#d5a548','#4fa3ff','#6ee8ff','#e27aff','#ff9a42','#ff4d73'][i]);
 const randInt=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 function rollRarity(min=0){
   const pool=SP.rarities.map((r,i)=>i>=min?r.weight:0);

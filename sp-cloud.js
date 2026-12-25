@@ -62,6 +62,7 @@ const SpCloud = (() => {
         arenaRating: s.arenaRating || 1000,
         arenaWins: s.arenaWins || 0,
         arenaLosses: s.arenaLosses || 0,
+        avatar: s.avatar || ('hero:' + (s.team?.[0] ?? 0)),
       };
       const row = {
         id: getPlayerId(),
@@ -114,6 +115,7 @@ const SpCloud = (() => {
           arenaLosses: r.arena_losses,
           team: Array.isArray(r.team) ? r.team : [0, 1, 2],
           levels: Array.isArray(r.levels) ? r.levels : [1, 1, 1],
+          avatar: r.avatar || ('hero:' + ((Array.isArray(r.team) && r.team.length ? r.team[0] : 0))),
           isMe: r.id === getPlayerId(),
           updatedAt: r.updated_at,
         }));
@@ -125,7 +127,7 @@ const SpCloud = (() => {
     }
   }
 
-  async function fetchArenaOpponents(s) {
+  async function fetchArenaOpponents(s, seed = 0) {
     const myId = getPlayerId();
     const myRating = s.arenaRating || 1000;
     try {
@@ -136,8 +138,17 @@ const SpCloud = (() => {
       if (!res.ok) return [];
       const rows = await res.json();
       if (!Array.isArray(rows)) return [];
-      return rows
+      const matched = rows
         .sort((a, b) => Math.abs((a.arena_rating || 1000) - myRating) - Math.abs((b.arena_rating || 1000) - myRating))
+        .slice(0, 18);
+      // Deterministically shuffle the closest-rating pool using seed so refresh actually rotates opponents.
+      let x = (seed * 2654435761 + Math.floor(myRating) * 31 + 17) >>> 0;
+      const rand = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
+      for (let i = matched.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = matched[i]; matched[i] = matched[j]; matched[j] = tmp;
+      }
+      return matched
         .slice(0, 6)
         .map(r => {
           const team = Array.isArray(r.team) && r.team.length ? r.team.slice(0, 6) : [0, 1, 2];

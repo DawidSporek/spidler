@@ -18,13 +18,18 @@ const SpWorld=(()=>{
     [['Lodowe kolce','iceground',1.9,2],['Lodowa nova','icenova',2.3,3],['Zamieć','blizzard',2.9,4],['Lodowiec','glacier',3.5,5]],
     [['Wir furii','spin',1.7,3],['Rozłam','quake',2.4,3],['Gniew wojownika','fury',2.9,2],['Sejsmiczna fala','rupture',3.6,5]],
     [['Piorun z góry','lightning',2,1],['Łańcuch burzy','chain',2.3,3],['Pole elektryczne','electric',2.9,4],['Nawałnica','thunder',3.5,5]],
-    [['Znak natury','nature',1.9,2],['Grad liści','multishot',2.4,3],['Deszcz strzał','arrowrain',2.9,4],['Korzenie','roots',3.5,5]]
+    [['Znak natury','nature',1.9,2],['Grad liści','multishot',2.4,3],['Deszcz strzał','arrowrain',2.9,4],['Korzenie','roots',3.5,5]],
+    [['Młot Światła','quake',1.9,2],['Święta Fala','rupture',2.4,3],['Gniew Paladyna','fury',2.9,2],['Sąd Niebios','quake',3.5,5]],
+    [['Salwa Bełtów','multishot',1.9,3],['Przebijający Bełt','charged',2.4,1],['Grad Cieni','arrowrain',2.9,4],['Egzekucja','volley',3.5,5]],
+    [['Żniwo Dusz','chain',1.9,2],['Krąg Cieni','electric',2.4,3],['Burza Dusz','thunder',3.0,4],['Klątwa Otchłani','lightning',3.6,5]],
+    [['Szarża Walkirii','spin',1.9,3],['Grom Włóczni','quake',2.5,3],['Złota Egida','fury',3.0,2],['Gniew Walhalli','rupture',3.6,5]],
+    [['Taniec Ostrzy','spin',1.9,2],['Cięcie Cienia','fury',2.4,2],['Krwawe Ostrza','quake',2.9,3],['Krwawa Burza','rupture',3.5,5]]
   ];
   const unlocks=[5,12,25,40],cooldowns=[10,11.5,13,14.5],manaCosts=[20,25,30,35];
   // Exactly one area ability per hero.
-  const areaIndex=[0,1,0,1,3,1,2];
-  const skills=id=>abilityRows[id].map(([name,fx,mult],i)=>({
-    name,fx,mult,targets:i===areaIndex[id]?8:1,level:unlocks[i],
+  const areaIndex=[0,1,0,1,3,1,2,1,0,2,0,1];
+  const skills=id=>(abilityRows[id]||abilityRows[0]).map(([name,fx,mult],i)=>({
+    name,fx,mult,targets:i===(areaIndex[id]??0)?8:1,level:unlocks[i],
     cooldown:cooldowns[i],mana:manaCosts[i]
   }));
   const regionOf=stage=>Math.floor(stage/20);

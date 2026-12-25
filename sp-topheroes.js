@@ -3,15 +3,20 @@ const SpTopHeroes = (() => {
   const INK = '#16181f';
   const bgCache = new Map();
 
-  // Distinct cartoon palettes for all 7 playable heroes.
+  // Distinct cartoon palettes, unique weapons & unique animations for all 12 playable heroes!
   const HERO_STYLES = {
-    Kael:  { hair:'#f08535', outfit:'#a66838', cape:'#de4f3f', trim:'#ffd15c', iris:'#3c7896', weapon:'sword', band:'#e64a3e' },
-    Lyra:  { hair:'#f26847', outfit:'#cf4638', cape:'#ff983b', trim:'#ffe27a', iris:'#c95e2f', weapon:'staff', hat:'mage', orb:'#ff9a36' },
-    Elynn: { hair:'#f2d45a', outfit:'#4c8f43', cape:'#387336', trim:'#ffd96e', iris:'#3d9652', weapon:'bow', elf:true },
-    Neris: { hair:'#dcf2ff', outfit:'#3982d9', cape:'#2a5fa8', trim:'#9cebff', iris:'#2c87db', weapon:'staff', hat:'mage', beard:true, orb:'#6eeaff' },
-    Vor:   { hair:'#4a3b52', outfit:'#9c3c36', cape:'#692329', trim:'#f2b355', iris:'#c94747', weapon:'axe', wild:true },
-    Iris:  { hair:'#b17cf7', outfit:'#6e49c4', cape:'#4d3194', trim:'#ffe869', iris:'#7642d6', weapon:'staff', hat:'mage', orb:'#ffed59' },
-    Sera:  { hair:'#f5e29e', outfit:'#62ad49', cape:'#3f8539', trim:'#b8ff85', iris:'#4f9c42', weapon:'bow', elf:true, leaf:true }
+    Kael:    { hair:'#f08535', outfit:'#a66838', cape:'#de4f3f', trim:'#ffd15c', iris:'#3c7896', weapon:'sword',     anim:'slash',     band:'#e64a3e' },
+    Lyra:    { hair:'#f26847', outfit:'#cf4638', cape:'#ff983b', trim:'#ffe27a', iris:'#c95e2f', weapon:'fireStaff', anim:'pillar',    hat:'mage', orb:'#ff9a36' },
+    Elynn:   { hair:'#f2d45a', outfit:'#4c8f43', cape:'#387336', trim:'#ffd96e', iris:'#3d9652', weapon:'bow',       anim:'bowdraw',   elf:true },
+    Neris:   { hair:'#dcf2ff', outfit:'#3982d9', cape:'#2a5fa8', trim:'#9cebff', iris:'#2c87db', weapon:'iceWand',   anim:'frostspin', hat:'mage', beard:true, orb:'#6eeaff' },
+    Vor:     { hair:'#4a3b52', outfit:'#9c3c36', cape:'#692329', trim:'#f2b355', iris:'#c94747', weapon:'axe',       anim:'whirl',     wild:true },
+    Iris:    { hair:'#b17cf7', outfit:'#6e49c4', cape:'#4d3194', trim:'#ffe869', iris:'#7642d6', weapon:'stormOrb',  anim:'levitate',  hat:'mage', orb:'#ffed59' },
+    Sera:    { hair:'#f5e29e', outfit:'#62ad49', cape:'#3f8539', trim:'#b8ff85', iris:'#4f9c42', weapon:'longbow',   anim:'leapbow',   elf:true, leaf:true },
+    Doran:   { hair:'#e6c16c', outfit:'#3b69b8', cape:'#e0aa36', trim:'#ffe985', iris:'#4fa3ff', weapon:'hammer',    anim:'smash',     band:'#ffd54f' },
+    Vex:     { hair:'#32384a', outfit:'#3c4a66', cape:'#23293a', trim:'#70d6ff', iris:'#6ee8ff', weapon:'crossbow',  anim:'snipe',     band:'#52c8ff' },
+    Malakor: { hair:'#d8e2f0', outfit:'#3b2859', cape:'#6a2c8a', trim:'#d88cff', iris:'#e27aff', weapon:'scythe',    anim:'reap',      hat:'mage', orb:'#d86bff' },
+    Astrid:  { hair:'#ffe278', outfit:'#c45535', cape:'#f2c14e', trim:'#fff2a6', iris:'#ff9a42', weapon:'spear',     anim:'thrust',    band:'#ffe066' },
+    Nyx:     { hair:'#2a2238', outfit:'#472438', cape:'#8f2342', trim:'#ff7092', iris:'#ff4d73', weapon:'daggers',   anim:'flurry',    wild:true }
   };
 
   function getHeroStyle(h) {
@@ -34,8 +39,42 @@ const SpTopHeroes = (() => {
     return loadImg(bgCache, theme, SpTopHeroesAssets.bg[theme] || SpTopHeroesAssets.bg.ash);
   }
 
-  function drawBackground(c, theme, offset, viewHeight) {
+  // 20 distinct regional background palettes & landmark prop types (every region + sub-stage has its own look!).
+  const REGION_BG = [
+    { tint: 'rgba(120, 210, 90, 0.10)',  sky: 'rgba(255, 240, 175, 0.14)', prop: 'windmill',  ground: '#5ca83d', accent: '#e85d48' }, // 0 Równina Popiołów
+    { tint: 'rgba(195, 178, 125, 0.18)', sky: 'rgba(235, 220, 180, 0.18)', prop: 'arch',      ground: '#7e8f56', accent: '#d6ccb4' }, // 1 Ruiny Asterionu
+    { tint: 'rgba(110, 200, 255, 0.22)', sky: 'rgba(220, 244, 255, 0.26)', prop: 'ice',       ground: '#b8ddf2', accent: '#75e8ff' }, // 2 Lodowa Otchłań
+    { tint: 'rgba(92, 62, 138, 0.24)',   sky: 'rgba(148, 108, 210, 0.20)', prop: 'obelisk',   ground: '#423959', accent: '#c978ff' }, // 3 Nekropolia
+    { tint: 'rgba(225, 92, 36, 0.22)',   sky: 'rgba(255, 148, 62, 0.24)',  prop: 'volcano',   ground: '#78402e', accent: '#ff702b' }, // 4 Płonąca Cytadela
+    { tint: 'rgba(118, 36, 58, 0.26)',   sky: 'rgba(255, 92, 92, 0.22)',   prop: 'eclipse',   ground: '#47303d', accent: '#ff4f64' }, // 5 Brama Zaćmienia
+    { tint: 'rgba(64, 122, 62, 0.24)',   sky: 'rgba(148, 198, 118, 0.18)', prop: 'swamp',     ground: '#456b3d', accent: '#7dff6b' }, // 6 Szkarłatne Mokradła
+    { tint: 'rgba(228, 190, 102, 0.24)', sky: 'rgba(255, 232, 160, 0.24)', prop: 'desert',    ground: '#c9a65d', accent: '#ffe17a' }, // 7 Kryształowe Archiwa
+    { tint: 'rgba(135, 122, 96, 0.22)',  sky: 'rgba(205, 190, 165, 0.20)', prop: 'tower',     ground: '#6d6856', accent: '#e0d3b6' }, // 8 Twierdza Echa
+    { tint: 'rgba(54, 112, 108, 0.26)',  sky: 'rgba(115, 224, 198, 0.18)', prop: 'crystal',   ground: '#2f665f', accent: '#6effd6' }, // 9 Las Umarłych Gwiazd
+    { tint: 'rgba(235, 118, 42, 0.24)',  sky: 'rgba(255, 180, 82, 0.24)',  prop: 'volcano',   ground: '#82462b', accent: '#ffaa3b' }, // 10 Kaldera Feniksa
+    { tint: 'rgba(160, 214, 240, 0.26)', sky: 'rgba(240, 250, 255, 0.28)', prop: 'ice',       ground: '#c9e0ed', accent: '#a8f0ff' }, // 11 Srebrne Pustkowia
+    { tint: 'rgba(66, 52, 98, 0.28)',    sky: 'rgba(118, 92, 168, 0.22)',  prop: 'obelisk',   ground: '#39324d', accent: '#a682ff' }, // 12 Krypta Królów
+    { tint: 'rgba(148, 120, 88, 0.24)',  sky: 'rgba(220, 188, 140, 0.22)', prop: 'arch',      ground: '#705e4c', accent: '#d9c5a7' }, // 13 Złamany Bastion
+    { tint: 'rgba(240, 80, 32, 0.26)',   sky: 'rgba(255, 130, 50, 0.26)',  prop: 'volcano',   ground: '#6e2e20', accent: '#ff5c26' }, // 14 Morze Żaru
+    { tint: 'rgba(128, 168, 152, 0.24)', sky: 'rgba(210, 232, 224, 0.26)', prop: 'swamp',     ground: '#527064', accent: '#a3e8d0' }, // 15 Wybrzeże Mgły
+    { tint: 'rgba(120, 185, 245, 0.28)', sky: 'rgba(230, 245, 255, 0.30)', prop: 'ice',       ground: '#a6d0f0', accent: '#80d8ff' }, // 16 Pałac Zimy
+    { tint: 'rgba(56, 38, 92, 0.30)',    sky: 'rgba(130, 86, 188, 0.24)',  prop: 'obelisk',   ground: '#2d2342', accent: '#df85ff' }, // 17 Ołtarz Nocy
+    { tint: 'rgba(245, 96, 28, 0.28)',   sky: 'rgba(255, 168, 56, 0.28)',  prop: 'volcano',   ground: '#702a1a', accent: '#ffda4f' }, // 18 Tron Płomieni
+    { tint: 'rgba(140, 30, 56, 0.30)',   sky: 'rgba(255, 76, 108, 0.26)',  prop: 'eclipse',   ground: '#3d1f2e', accent: '#ff6685' }, // 19 Korona Zaćmienia
+  ];
+  const SUB_LIGHT = [
+    'rgba(255, 248, 210, 0.06)', // morning
+    'rgba(255, 255, 255, 0.00)', // clear noon
+    'rgba(255, 190, 95, 0.11)',  // golden hour
+    'rgba(105, 85, 165, 0.13)',  // dusk
+    'rgba(190, 225, 240, 0.11)', // misty
+  ];
+
+  function drawBackground(c, theme, offset, viewHeight, stage = 0) {
     const img = getBg(theme);
+    const region = Math.floor((stage || 0) / 20);
+    const sub = (stage || 0) % 20;
+    const rb = REGION_BG[region % REGION_BG.length] || REGION_BG[0];
     const aspect = img ? img.width / img.height : 16 / 9;
     // Always fill full viewport height seamlessly (no flat bottom strip!), preserving 16:9 proportions.
     const drawH = Math.ceil(viewHeight) + 2;
@@ -54,14 +93,38 @@ const SpTopHeroes = (() => {
         }
       } else {
         const g = c.createLinearGradient(0, 0, 0, viewHeight);
-        if (theme === 'ice') { g.addColorStop(0, '#9bd0f2'); g.addColorStop(0.32, '#d8efff'); g.addColorStop(1, '#e8f6ff'); }
-        else if (theme === 'fire') { g.addColorStop(0, '#d99e63'); g.addColorStop(0.35, '#e8c477'); g.addColorStop(1, '#d8b464'); }
-        else if (theme === 'void') { g.addColorStop(0, '#3a6668'); g.addColorStop(0.35, '#3b9b7d'); g.addColorStop(1, '#2f826c'); }
-        else { g.addColorStop(0, '#4f9c46'); g.addColorStop(0.3, '#6cc44a'); g.addColorStop(1, '#58b13d'); }
+        if (theme === 'ice') { g.addColorStop(0, '#9bd0f2'); g.addColorStop(0.32, '#d8efff'); g.addColorStop(1, rb.ground); }
+        else if (theme === 'fire') { g.addColorStop(0, '#d99e63'); g.addColorStop(0.35, '#e8c477'); g.addColorStop(1, rb.ground); }
+        else if (theme === 'void') { g.addColorStop(0, '#3a6668'); g.addColorStop(0.35, '#3b9b7d'); g.addColorStop(1, rb.ground); }
+        else { g.addColorStop(0, '#4f9c46'); g.addColorStop(0.3, '#6cc44a'); g.addColorStop(1, rb.ground); }
         c.fillStyle = g;
         c.fillRect(x, 0, tileW + 1, viewHeight);
       }
     }
+
+    // Per-region atmospheric sky/ground tint + per-sub-stage lighting shift
+    c.save();
+    const atm = c.createLinearGradient(0, 0, 0, viewHeight);
+    atm.addColorStop(0, rb.sky);
+    atm.addColorStop(0.42, rb.tint);
+    atm.addColorStop(1, rb.tint);
+    c.fillStyle = atm;
+    c.fillRect(0, 0, 1000, viewHeight);
+    const subTint = SUB_LIGHT[sub % SUB_LIGHT.length];
+    if (subTint) {
+      c.fillStyle = subTint;
+      c.fillRect(0, 0, 1000, viewHeight);
+    }
+    c.restore();
+
+    // Subtle radial edge vignette for cohesive per-location depth (no mismatched sliding props!)
+    c.save();
+    const vig = c.createRadialGradient(500, viewHeight * 0.52, Math.min(1000, viewHeight) * 0.35, 500, viewHeight * 0.5, 680);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(18, 16, 24, 0.28)');
+    c.fillStyle = vig;
+    c.fillRect(0, 0, 1000, viewHeight);
+    c.restore();
   }
 
   function shadow(c, x, y, rx, ry, theme) {
@@ -196,7 +259,7 @@ const SpTopHeroes = (() => {
 
     // Determined eyebrows
     c.strokeStyle = '#3b241c'; c.lineWidth = 2.3;
-    const fierce = st.weapon === 'sword' || st.weapon === 'axe';
+    const fierce = ['sword','axe','hammer','spear','daggers','scythe'].includes(st.weapon);
     c.beginPath(); c.moveTo(-4, fierce ? -6.2 : -5.5); c.lineTo(4, fierce ? -4.2 : -4.8); c.stroke();
     c.beginPath(); c.moveTo(8, fierce ? -4.2 : -4.8); c.lineTo(15.5, fierce ? -6.2 : -5.5); c.stroke();
 
@@ -263,11 +326,293 @@ const SpTopHeroes = (() => {
     }
   }
 
+  // Progressively distinct rarity auras: Common = none, Rare = floor ring, Epic = rune ring + sparks,
+  // Legendary = spotlight + counter-runes + 4 crystals, Unique = blazing rays + 6 crystals, Boss = exclusive seal + sunburst + lightning!
+  const AURA_TIERS = [
+    null, // 0 Common — completely plain!
+    { col: '#2494ff', mid: '#78ccff', hi: '#e6f7ff', alpha: 0.72, rad: 33, nodes: 0, crystals: 0, motes: 0,  ah: 0,   rot: 0 },    // 1 Rare
+    { col: '#9e47ff', mid: '#d094ff', hi: '#f7ebff', alpha: 0.84, rad: 40, nodes: 4, crystals: 0, motes: 6,  ah: 66,  rot: 1.35 }, // 2 Epic
+    { col: '#f5a623', mid: '#ffe052', hi: '#fffbe0', alpha: 0.92, rad: 47, nodes: 6, crystals: 4, motes: 8,  ah: 92,  rot: 1.85 }, // 3 Legendary
+    { col: '#ff5c1a', mid: '#ffaa3b', hi: '#fff4c4', alpha: 0.98, rad: 54, nodes: 8, crystals: 6, motes: 12, ah: 112, rot: 2.35 }, // 4 Unique
+    { col: '#d91636', mid: '#ff4252', hi: '#ffe059', alpha: 1.00, rad: 66, nodes: 8, crystals: 6, motes: 14, ah: 124, rot: 2.60 }  // 5 Boss Exclusive
+  ];
+
+  function drawRarityAura(c, x, y, rarity, t, scale = 1, isBoss = false) {
+    const tier = isBoss ? 5 : Math.max(0, Math.min(4, rarity || 0));
+    if (tier === 0) return; // Common units have NO aura at all!
+    const cfg = AURA_TIERS[tier];
+    const pulse = 1 + Math.sin(t * (tier >= 3 ? 4.8 : 3.2)) * (0.035 + tier * 0.01);
+    const rx = cfg.rad * scale * pulse;
+    const lwBase = Math.max(0.75, scale);
+
+    c.save();
+    c.translate(x, y + 1);
+
+    // 1. Ground Magic Circle (progressive detail per tier!)
+    c.save();
+    c.scale(1, 0.36);
+
+    const rg = c.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx * 1.25);
+    rg.addColorStop(0, cfg.mid);
+    rg.addColorStop(0.55, cfg.col);
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    c.globalAlpha = cfg.alpha * (0.30 + tier * 0.04);
+    c.fillStyle = rg;
+    c.beginPath();
+    c.arc(0, 0, rx * 1.25, 0, Math.PI * 2);
+    c.fill();
+
+    // Dark contrast ring beneath main ring so bright hues pop on grass
+    c.globalAlpha = 0.38;
+    c.strokeStyle = INK;
+    c.lineWidth = (4.6 + tier * 0.7) * lwBase;
+    c.beginPath();
+    c.arc(0, 0, rx, 0, Math.PI * 2);
+    c.stroke();
+
+    // Primary crisp pulsing floor ring (Rare+)
+    c.globalAlpha = Math.min(1, cfg.alpha + 0.10);
+    c.strokeStyle = cfg.hi;
+    c.lineWidth = (2.6 + tier * 0.5) * lwBase;
+    c.beginPath();
+    c.arc(0, 0, rx, 0, Math.PI * 2);
+    c.stroke();
+
+    // Inner colored ring + rotating dashed rune ring + perimeter diamond nodes (Epic+)
+    if (tier >= 2) {
+      c.globalAlpha = cfg.alpha * 0.85;
+      c.strokeStyle = cfg.col;
+      c.lineWidth = (2.2 + tier * 0.32) * lwBase;
+      c.beginPath();
+      c.arc(0, 0, rx * 0.78, 0, Math.PI * 2);
+      c.stroke();
+
+      c.save();
+      c.rotate(t * cfg.rot);
+      c.globalAlpha = Math.min(1, cfg.alpha + 0.08);
+      c.strokeStyle = tier === 5 ? '#ffe059' : cfg.mid;
+      c.lineWidth = (3.0 + tier * 0.35) * lwBase;
+      c.setLineDash(tier >= 5 ? [14, 9] : [12, 10]);
+      c.beginPath();
+      c.arc(0, 0, rx * 1.14, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+
+      const nr = (4.0 + tier * 0.6) * lwBase;
+      for (let i = 0; i < cfg.nodes; i++) {
+        const ang = (i / cfg.nodes) * Math.PI * 2;
+        const nx = Math.cos(ang) * rx, ny = Math.sin(ang) * rx;
+        c.fillStyle = tier === 5 ? '#ffe059' : cfg.hi;
+        c.strokeStyle = INK;
+        c.lineWidth = 1.6 * lwBase;
+        c.beginPath();
+        c.moveTo(nx, ny - nr); c.lineTo(nx + nr, ny); c.lineTo(nx, ny + nr); c.lineTo(nx - nr, ny);
+        c.closePath();
+        c.fill(); c.stroke();
+      }
+      c.restore();
+    }
+
+    // Counter-rotating inner rune ring with geometric rune ticks (Legendary+)
+    if (tier >= 3) {
+      c.save();
+      c.rotate(-t * cfg.rot * 1.65);
+      c.globalAlpha = Math.min(1, cfg.alpha * 0.94);
+      c.strokeStyle = cfg.hi;
+      c.lineWidth = 2.4 * lwBase;
+      c.setLineDash([8, 9]);
+      c.beginPath();
+      c.arc(0, 0, rx * 0.62, 0, Math.PI * 2);
+      c.stroke();
+      c.setLineDash([]);
+      const ticks = tier === 5 ? 16 : tier === 4 ? 12 : 8;
+      c.lineWidth = 2.2 * lwBase;
+      c.strokeStyle = tier === 5 ? '#ffe059' : cfg.mid;
+      for (let i = 0; i < ticks; i++) {
+        const ang = (i / ticks) * Math.PI * 2;
+        c.beginPath();
+        c.moveTo(Math.cos(ang) * rx * 0.66, Math.sin(ang) * rx * 0.66);
+        c.lineTo(Math.cos(ang) * rx * 0.80, Math.sin(ang) * rx * 0.80);
+        c.stroke();
+      }
+      c.restore();
+    }
+
+    // Exclusive Boss rotating 8-point crimson-and-gold sovereign star seal on the ground!
+    if (tier === 5) {
+      c.save();
+      c.rotate(-t * 1.3);
+      c.globalAlpha = 0.95;
+      c.strokeStyle = '#ff2442';
+      c.lineWidth = 4.4 * lwBase;
+      c.beginPath();
+      const spikes = 8;
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = (i / (spikes * 2)) * Math.PI * 2;
+        const rr = i % 2 === 0 ? rx * 1.36 : rx * 0.92;
+        const px = Math.cos(ang) * rr, py = Math.sin(ang) * rr;
+        if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+      }
+      c.closePath();
+      c.stroke();
+      c.strokeStyle = '#ffe059';
+      c.lineWidth = 1.9 * lwBase;
+      c.stroke();
+      c.restore();
+    }
+
+    c.restore(); // end flat ground circle transform
+
+    // Tier 1 (Rare) stops here — just the clean glowing sky-blue floor ring!
+    if (tier === 1) {
+      c.restore();
+      return;
+    }
+
+    const ah = cfg.ah * scale;
+
+    // 2. Soft Vertical Light Spotlight Beam (Legendary+)
+    if (tier >= 3) {
+      const lg = c.createLinearGradient(0, 2, 0, -ah);
+      lg.addColorStop(0, cfg.col);
+      lg.addColorStop(0.5, cfg.mid);
+      lg.addColorStop(1, 'rgba(255,255,255,0)');
+      c.globalAlpha = 0.22 + (tier - 3) * 0.08;
+      c.fillStyle = lg;
+      c.beginPath();
+      c.moveTo(-rx * 0.72, 2);
+      c.lineTo(-rx * 0.48, -ah);
+      c.lineTo(rx * 0.48, -ah);
+      c.lineTo(rx * 0.72, 2);
+      c.closePath();
+      c.fill();
+    }
+
+    // 3. Blazing vertical golden-white speed-line rays around the beam (Unique+)
+    if (tier >= 4) {
+      c.lineCap = 'round';
+      const rays = tier === 5 ? 8 : 6;
+      for (let i = 0; i < rays; i++) {
+        const p = (t * 1.15 + i / rays) % 1;
+        const u = ((i * 37) % 100) / 50 - 1;
+        const sx = u * rx * 0.80;
+        const sy = -p * ah * 0.96;
+        const len = (18 + tier * 3) * scale;
+        c.globalAlpha = (1 - p) * 0.85;
+        c.strokeStyle = i % 2 === 0 ? cfg.hi : cfg.mid;
+        c.lineWidth = (2.0 + (tier === 5 ? 0.6 : 0)) * lwBase;
+        c.beginPath();
+        c.moveTo(sx, sy);
+        c.lineTo(sx, sy - len);
+        c.stroke();
+      }
+    }
+
+    // 4. Exclusive Boss Rotating Sunburst Halo + crackling lightning wisps!
+    if (tier === 5) {
+      c.save();
+      c.translate(0, -48 * scale);
+      c.rotate(t * 0.7);
+      const rays = 10;
+      const rayLen = 70 * scale;
+      for (let i = 0; i < rays; i++) {
+        c.save();
+        c.rotate((i / rays) * Math.PI * 2);
+        c.globalAlpha = 0.48;
+        c.fillStyle = i % 2 === 0 ? '#ff2442' : '#ffe059';
+        c.beginPath();
+        c.moveTo(-5 * scale, 0);
+        c.lineTo(0, -rayLen);
+        c.lineTo(5 * scale, 0);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+      c.restore();
+
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      for (let b = 0; b < 3; b++) {
+        const side = b === 0 ? -1 : b === 1 ? 1 : (Math.sin(t * 8) >= 0 ? -1 : 1);
+        if (Math.sin(t * 24 + b * 4.1) < -0.3) continue;
+        const startX = side * rx * (0.68 + b * 0.12);
+        const topY = -ah * (0.66 + (b % 2) * 0.22);
+        c.beginPath();
+        c.moveTo(startX, -2);
+        for (let k = 1; k <= 4; k++) {
+          const p = k / 4;
+          const jitter = Math.sin(t * 32 + b * 7 + k * 5.3) * 9 * scale;
+          c.lineTo(startX * (1 - p * 0.25) + jitter, topY * p);
+        }
+        c.globalAlpha = 0.88;
+        c.strokeStyle = b === 2 ? '#ffe059' : '#ff4252';
+        c.lineWidth = (b === 2 ? 2.2 : 3.2) * lwBase;
+        c.stroke();
+        c.globalAlpha = 0.96;
+        c.strokeStyle = '#fff9d6';
+        c.lineWidth = 1.2 * lwBase;
+        c.stroke();
+      }
+    }
+
+    // 5. 3D-Orbiting Comic-Outlined Energy Crystal Shards (Legendary+)
+    if (cfg.crystals > 0) {
+      const sw = (3.4 + tier * 0.45) * scale;
+      const sh = (6.8 + tier * 0.9) * scale;
+      for (let i = 0; i < cfg.crystals; i++) {
+        const ang = t * (1.5 + tier * 0.18) + (i / cfg.crystals) * Math.PI * 2;
+        const sx = Math.cos(ang) * rx * 0.92;
+        const sy = -26 * scale + Math.sin(ang) * 10 * scale + Math.sin(t * 4 + i) * 3 * scale;
+        const depth = Math.sin(ang);
+        const sc = 0.85 + depth * 0.18;
+        c.save();
+        c.translate(sx, sy);
+        c.scale(sc, sc);
+        c.globalAlpha = 0.94;
+        c.fillStyle = tier === 5 && i % 2 === 0 ? '#ffe059' : cfg.col;
+        c.strokeStyle = INK;
+        c.lineWidth = 1.8 * lwBase;
+        c.beginPath();
+        c.moveTo(0, -sh);
+        c.lineTo(sw, 0);
+        c.lineTo(0, sh);
+        c.lineTo(-sw, 0);
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.fillStyle = cfg.hi;
+        c.beginPath();
+        c.moveTo(0, -sh * 0.72);
+        c.lineTo(sw * 0.42, 0);
+        c.lineTo(0, -sh * 0.1);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+    }
+
+    // 6. Rising Light Embers / Dust Motes (Epic+)
+    for (let i = 0; i < cfg.motes; i++) {
+      const p = (t * (0.58 + tier * 0.08) + i / cfg.motes) % 1;
+      const u = ((i * 53) % 100) / 50 - 1;
+      const mx = u * rx * 0.68 + Math.sin(t * 3.5 + i * 2.1) * 4 * scale;
+      const my = -p * ah * 0.96 - 4 * scale;
+      const mr = (1.9 + tier * 0.28) * scale * (1 - p * 0.45);
+      c.globalAlpha = Math.max(0, Math.sin(p * Math.PI) * Math.min(1, cfg.alpha));
+      c.fillStyle = i % 2 === 0 ? cfg.hi : cfg.mid;
+      c.beginPath();
+      c.arc(mx, my, mr, 0, Math.PI * 2);
+      c.fill();
+    }
+
+    c.restore();
+  }
+
   // Unified crisp Top Heroes chibi hero facing RIGHT! (Zoomed-out 60-enemy army scale + unique casting anims!)
-  function drawHero(c, x, y, h, t, theme, scale, pose, walk, hurt, pickup, casting = false, castFx = '') {
+  function drawHero(c, x, y, h, t, theme, scale, pose, walk, hurt, pickup, casting = false, castFx = '', rarity = 0) {
     const s = scale * 0.72;
     const st = getHeroStyle(h);
     const castPhase = casting ? Math.max(0, 1 - pose / 0.42) : 0; // 1 -> 0 during windup
+    drawRarityAura(c, x, y, rarity, t, scale, false);
     c.save();
     c.translate(x, y);
     if (theme) shadow(c, 0, 2, 26 * s, 8 * s, theme);
@@ -291,11 +636,28 @@ const SpTopHeroes = (() => {
     }
     if (hurt) c.rotate(-0.18);
     if (casting && pose < 0.42) {
-      // Dramatic cast hop / lean back / weapon raise!
-      c.translate(h.role === 'Mag' ? -4 : 6, -Math.sin(castPhase * Math.PI) * 10);
-      c.rotate(h.role === 'Mag' ? -0.10 : 0.08);
+      // Unique dramatic cast body animation per hero!
+      const cp = Math.sin(castPhase * Math.PI);
+      if (st.anim === 'smash') { c.translate(8, -cp * 19); c.rotate(0.14 * cp); }
+      else if (st.anim === 'levitate') { c.translate(-3, -cp * 16 - 4); c.rotate(-0.08); }
+      else if (st.anim === 'leapbow') { c.translate(-5, -cp * 18); c.rotate(-0.12 * cp); }
+      else if (st.anim === 'snipe') { c.translate(-3, cp * 5); c.rotate(0.05); }
+      else if (st.anim === 'flurry') { c.translate(11 * cp, cp * 3); c.rotate(0.22 * cp); }
+      else if (st.anim === 'thrust') { c.translate(14 * cp, -cp * 6); c.rotate(0.15 * cp); }
+      else if (st.anim === 'whirl') { c.translate(6, -cp * 10); c.rotate(Math.sin(t * 28) * 0.25); }
+      else if (st.anim === 'reap') { c.translate(4, -cp * 8); c.rotate(-0.15 * cp); }
+      else if (st.anim === 'frostspin') { c.translate(-2, -cp * 11); c.rotate(Math.sin(t * 16) * 0.14); }
+      else { c.translate(h.role === 'Mag' ? -4 : 6, -cp * 10); c.rotate(h.role === 'Mag' ? -0.10 : 0.08); }
     } else if (pose > 0) {
-      c.translate(Math.sin(pose * Math.PI) * 12, -Math.sin(pose * Math.PI) * 5);
+      const pp = Math.sin(pose * Math.PI);
+      if (st.anim === 'smash') { c.translate(pp * 14, -pp * 16); c.rotate(pp * 0.12); }
+      else if (st.anim === 'thrust') { c.translate(pp * 20, -pp * 3); c.rotate(pp * 0.12); }
+      else if (st.anim === 'flurry') { c.translate(pp * 16, pp * 3); c.rotate(pp * 0.18); }
+      else if (st.anim === 'leapbow') { c.translate(-pp * 4, -pp * 11); }
+      else if (st.anim === 'snipe') { c.translate(-pp * 4, 2); }
+      else if (st.anim === 'levitate') { c.translate(-pp * 2, -pp * 9 - 2); }
+      else if (st.anim === 'reap') { c.translate(pp * 12, -pp * 6); c.rotate(pp * 0.10); }
+      else { c.translate(pp * 12, -pp * 5); }
     }
     c.scale(s, s);
     c.lineJoin = 'round'; c.lineCap = 'round';
@@ -345,9 +707,16 @@ const SpTopHeroes = (() => {
       c.fillStyle = '#4e3326'; c.fillRect(-14, -21, 28, 5);
     }
 
-    // Back arm (for archers, reaches across to grip & draw the bowstring during attack!)
-    if (st.weapon !== 'bow') {
+    // Back arm (for ranged bow/crossbow users it draws the string; for Nyx it holds an off-hand dagger!)
+    const isBowType = st.weapon === 'bow' || st.weapon === 'longbow' || st.weapon === 'crossbow';
+    if (!isBowType) {
       c.beginPath(); c.arc(-15, -31, 6, 0, Math.PI * 2); outlinePath(c, '#ffd6b0', 2.8);
+      if (st.weapon === 'daggers') {
+        c.save(); c.translate(-16, -29); c.rotate(-0.9 - (pose > 0 ? Math.sin(pose * Math.PI) * 1.4 : 0));
+        c.beginPath(); c.moveTo(-3, -4); c.lineTo(0, -24); c.lineTo(4, -4); c.closePath();
+        outlinePath(c, '#ff7a96', 2.4);
+        c.restore();
+      }
     }
 
     // Head
@@ -356,16 +725,23 @@ const SpTopHeroes = (() => {
     drawHeroHead(c, h, st, hurt);
     c.restore();
 
-    // Front hand + weapon (raises high & charges brightly when casting!)
+    // Front hand + 12 unique cel-shaded hero weapons with distinct attack/cast animations!
     c.save();
     c.translate(15, -28);
-    if (st.weapon === 'bow') {
-      // Keep bow upright & steady while aiming, tiny recoil kick on release!
+    if (isBowType) {
       c.rotate(pose >= 0.52 ? -0.14 * Math.sin(((pose - 0.52) / 0.48) * Math.PI) : 0.0);
     } else if (casting && pose < 0.42) {
-      c.rotate(h.role === 'Mag' ? -0.95 : -1.05);
+      if (st.anim === 'whirl') c.rotate(t * 20);
+      else if (st.anim === 'frostspin') c.rotate(Math.sin(t * 18) * 1.1 - 0.5);
+      else if (st.anim === 'thrust') c.rotate(1.42);
+      else if (st.anim === 'flurry') c.rotate(Math.sin(t * 32) * 1.2 + 0.4);
+      else c.rotate(h.role === 'Mag' ? -0.95 : -1.05);
     } else {
-      c.rotate(pose > 0 ? Math.sin(pose * Math.PI) * 1.15 - 0.25 : 0.12);
+      if (st.anim === 'thrust') c.rotate(pose > 0 ? 1.38 : 0.65);
+      else if (st.anim === 'smash') c.rotate(pose > 0 ? Math.sin(pose * Math.PI) * 1.85 - 0.55 : -0.15);
+      else if (st.anim === 'flurry') c.rotate(pose > 0 ? Math.sin(pose * Math.PI * 3) * 1.1 + 0.4 : 0.25);
+      else if (st.anim === 'reap') c.rotate(pose > 0 ? Math.sin(pose * Math.PI) * 1.45 - 0.4 : -0.05);
+      else c.rotate(pose > 0 ? Math.sin(pose * Math.PI) * 1.15 - 0.25 : 0.12);
     }
     if (st.weapon === 'axe') {
       c.fillStyle = '#734a31'; c.strokeStyle = INK; c.lineWidth = 2.6;
@@ -383,32 +759,69 @@ const SpTopHeroes = (() => {
       c.beginPath();
       if (c.roundRect) c.roundRect(-10, -8, 22, 6.5, 3); else c.rect(-10, -8, 22, 6.5);
       outlinePath(c, '#f5ba4c', 2.6);
-    } else if (st.weapon === 'bow') {
+    } else if (st.weapon === 'hammer') {
+      c.fillStyle = '#7a4d2b'; c.strokeStyle = INK; c.lineWidth = 2.6;
+      c.fillRect(-2.5, -38, 5, 48); c.strokeRect(-2.5, -38, 5, 48);
+      c.beginPath();
+      if (c.roundRect) c.roundRect(-14, -48, 28, 17, 4); else c.rect(-14, -48, 28, 17);
+      outlinePath(c, '#ffd859', 3);
+      c.fillStyle = '#fff5b8'; c.fillRect(-10, -45, 20, 4);
+    } else if (st.weapon === 'spear') {
+      c.fillStyle = '#8c5a32'; c.strokeStyle = INK; c.lineWidth = 2.4;
+      c.fillRect(-2, -48, 4.5, 62); c.strokeRect(-2, -48, 4.5, 62);
+      c.beginPath(); c.moveTo(-6, -42); c.lineTo(0.2, -62); c.lineTo(6.5, -42); c.closePath();
+      outlinePath(c, '#ffe066', 2.6);
+      c.fillStyle = '#e04f3e'; c.fillRect(-5, -42, 10, 4);
+    } else if (st.weapon === 'daggers') {
+      c.beginPath(); c.moveTo(-3.5, -4); c.lineTo(0.5, -30); c.lineTo(5, -4); c.closePath();
+      outlinePath(c, '#ff7a96', 2.6);
+      c.fillStyle = '#33283c'; c.fillRect(-7, -6, 15, 5);
+    } else if (st.weapon === 'crossbow') {
+      const kick = pose >= 0.52 ? -Math.sin(((pose - 0.52) / 0.48) * Math.PI) * 5 : 0;
+      c.translate(kick, 0);
+      c.fillStyle = '#6e4526'; c.strokeStyle = INK; c.lineWidth = 2.4;
+      c.fillRect(-10, -4, 30, 7); c.strokeRect(-10, -4, 30, 7);
+      c.strokeStyle = '#70d6ff'; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(14, -18); c.quadraticCurveTo(22, -0.5, 14, 17); c.stroke();
+      c.strokeStyle = '#e8f4ff'; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(14, -17); c.lineTo(0, -0.5); c.lineTo(14, 16); c.stroke();
+      if (pose < 0.52) {
+        c.strokeStyle = '#70f0ff'; c.lineWidth = 2.6;
+        c.beginPath(); c.moveTo(0, -0.5); c.lineTo(29, -0.5); c.stroke();
+      }
+      // Second hand steadying crossbow stock
+      c.strokeStyle = INK; c.lineWidth = 7; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-24, -4); c.lineTo(-4, 2); c.stroke();
+      c.strokeStyle = st.outfit; c.lineWidth = 3.8;
+      c.beginPath(); c.moveTo(-24, -4); c.lineTo(-4, 2); c.stroke();
+      c.beginPath(); c.arc(-4, 2, 4.8, 0, Math.PI * 2); outlinePath(c, '#ffd6b0', 2.2);
+    } else if (st.weapon === 'bow' || st.weapon === 'longbow') {
       const drawing = pose > 0 && pose < 0.52;
       const released = pose >= 0.52;
       const pull = drawing ? Math.min(1, pose / 0.45) * 14 : released ? Math.max(0, Math.sin(((pose - 0.52) / 0.48) * Math.PI * 2) * 3) : 2;
       const bend = drawing ? (pull / 14) * 5 : 0;
-      // Bow limb flexes inward as the string pulls taut!
-      c.beginPath(); c.moveTo(-1 - bend, -29); c.quadraticCurveTo(21, -2, -1 - bend, 25);
+      const hSpan = st.weapon === 'longbow' ? 35 : 29;
+      c.beginPath(); c.moveTo(-1 - bend, -hSpan); c.quadraticCurveTo(22, -2, -1 - bend, hSpan - 4);
       c.strokeStyle = INK; c.lineWidth = 8.5; c.stroke();
-      c.strokeStyle = '#c47b3d'; c.lineWidth = 4.2; c.stroke();
-      // Animated taut V-shaped bowstring!
+      c.strokeStyle = st.weapon === 'longbow' ? '#58ad45' : '#c47b3d'; c.lineWidth = 4.2; c.stroke();
+      if (st.weapon === 'longbow') {
+        c.fillStyle = '#a8ff85'; c.strokeStyle = INK; c.lineWidth = 1.4;
+        c.beginPath(); c.ellipse(3, -hSpan + 2, 5.5, 3, -0.5, 0, Math.PI * 2); c.fill(); c.stroke();
+        c.beginPath(); c.ellipse(3, hSpan - 6, 5.5, 3, 0.5, 0, Math.PI * 2); c.fill(); c.stroke();
+      }
       const nockX = -4 - pull;
       c.strokeStyle = '#fff5d6'; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(-1 - bend, -27); c.lineTo(nockX, -2); c.lineTo(-1 - bend, 23); c.stroke();
-      // Show arrow ONLY while nocked & drawing; hide right after release so it visibly flies off the bow!
+      c.beginPath(); c.moveTo(-1 - bend, -hSpan + 2); c.lineTo(nockX, -2); c.lineTo(-1 - bend, hSpan - 6); c.stroke();
       if (!released) {
         const tipX = 24 - pull * 0.7;
         c.strokeStyle = INK; c.lineWidth = 4;
         c.beginPath(); c.moveTo(nockX, -2); c.lineTo(tipX, -2); c.stroke();
         c.strokeStyle = pull > 6 ? '#fff485' : '#ffd85e'; c.lineWidth = 2.4;
         c.beginPath(); c.moveTo(nockX, -2); c.lineTo(tipX, -2); c.stroke();
-        // Crisp arrowhead
         c.fillStyle = pull > 6 ? '#ffffff' : '#e6eef7';
         c.strokeStyle = INK; c.lineWidth = 1.6;
         c.beginPath(); c.moveTo(tipX + 6, -2); c.lineTo(tipX - 1, -5.5); c.lineTo(tipX - 1, 1.5); c.closePath(); c.fill(); c.stroke();
       }
-      // Second (drawing) forearm & hand physically grabbing & pulling the bowstring!
       const handX = released ? -18 : nockX;
       const handY = released ? -6 : -2;
       c.strokeStyle = INK; c.lineWidth = 8; c.lineCap = 'round';
@@ -416,13 +829,44 @@ const SpTopHeroes = (() => {
       c.strokeStyle = st.outfit; c.lineWidth = 4.2;
       c.beginPath(); c.moveTo(-26, -6); c.lineTo(handX, handY); c.stroke();
       c.beginPath(); c.arc(handX, handY, 5.2, 0, Math.PI * 2); outlinePath(c, '#ffd6b0', 2.4);
+    } else if (st.weapon === 'scythe') {
+      c.strokeStyle = INK; c.lineWidth = 7;
+      c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -38); c.stroke();
+      c.strokeStyle = '#57366e'; c.lineWidth = 3.5;
+      c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -38); c.stroke();
+      c.beginPath(); c.moveTo(0, -38); c.quadraticCurveTo(28, -48, 30, -18); c.quadraticCurveTo(18, -32, 0, -28); c.closePath();
+      outlinePath(c, '#d88cff', 2.6);
+    } else if (st.weapon === 'iceWand') {
+      c.strokeStyle = INK; c.lineWidth = 6.5;
+      c.beginPath(); c.moveTo(0, 12); c.lineTo(0, -28); c.stroke();
+      c.strokeStyle = '#6bb8f0'; c.lineWidth = 3.2;
+      c.beginPath(); c.moveTo(0, 12); c.lineTo(0, -28); c.stroke();
+      c.beginPath(); c.moveTo(0, -48); c.lineTo(10, -34); c.lineTo(0, -24); c.lineTo(-10, -34); c.closePath();
+      outlinePath(c, '#8af0ff', 2.6);
+    } else if (st.weapon === 'stormOrb') {
+      const floatY = -42 + Math.sin(t * 7) * 3.5;
+      c.strokeStyle = INK; c.lineWidth = 6.5;
+      c.beginPath(); c.moveTo(0, 12); c.lineTo(0, -24); c.stroke();
+      c.strokeStyle = '#ffd55e'; c.lineWidth = 3.2;
+      c.beginPath(); c.moveTo(0, 12); c.lineTo(0, -24); c.stroke();
+      c.beginPath(); c.arc(0, floatY, 9.5, 0, Math.PI * 2); outlinePath(c, '#ffe85c', 2.8);
+      c.strokeStyle = '#c97dff'; c.lineWidth = 2;
+      c.beginPath(); c.ellipse(0, floatY, 15, 5, t * 4, 0, Math.PI * 2); c.stroke();
     } else {
+      // fireStaff & default staff
       c.strokeStyle = INK; c.lineWidth = 7.5;
       c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -32); c.stroke();
       c.strokeStyle = '#9c6334'; c.lineWidth = 3.6;
       c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -32); c.stroke();
-      c.beginPath(); c.arc(0, -38, 8.8, 0, Math.PI * 2); outlinePath(c, st.orb || '#ffe663', 2.8);
-      c.beginPath(); c.arc(-2.5, -40.5, 3, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+      if (st.weapon === 'fireStaff') {
+        const fl = Math.sin(t * 14) * 2.5;
+        c.beginPath(); c.moveTo(-9, -32); c.quadraticCurveTo(-8, -50, 0, -54 - fl); c.quadraticCurveTo(9, -48, 9, -32); c.closePath();
+        outlinePath(c, '#ff7828', 2.4);
+        c.beginPath(); c.arc(0, -38, 6.2, 0, Math.PI * 2); outlinePath(c, '#ffe566', 2);
+      } else {
+        c.beginPath(); c.arc(0, -38, 8.8, 0, Math.PI * 2); outlinePath(c, st.orb || '#ffe663', 2.8);
+        c.beginPath(); c.arc(-2.5, -40.5, 3, 0, Math.PI * 2); c.fillStyle = '#ffffff'; c.fill();
+      }
       if (casting && pose < 0.42) {
         const charge = 10 + (1 - castPhase) * 14;
         const glowCol = h.type === 'fire' ? '#ff7d2e' : h.type === 'ice' ? '#6be8ff' : '#ffe84d';
@@ -506,15 +950,67 @@ const SpTopHeroes = (() => {
     boss:     { armor:'#2f2233', cape:'#8f1428', skin:'#7d6f8a', hair:'#1c1421', eye:'#ffcb38', weapon:'greatsword', boss:true, trim:'#ff4d4d' }
   };
 
-  // Dark cartoon chibi enemy facing LEFT! (Zoomed-out 60-enemy army scale + attack/bow/cast anims!)
-  function drawEnemy(c, x, y, boss, t, theme, scale, form, walk, kind, flinch, atkPose = 0) {
+  // 10 distinct regional enemy palettes so every location fields its own native-looking army!
+  const REGION_ENEMY_PALETTES = [
+    { armor:'#7a5a3c', cape:'#5e2d24', trim:'#e09a4a', skin:'#e8c19e', eye:'#ff8a36', orb:'#ffaa45', plume:'#ff5c4d' }, // 0 Ash Plains
+    { armor:'#6d7063', cape:'#4c5442', trim:'#d9c88c', skin:'#cfc4b0', eye:'#ffe059', orb:'#ffe066', plume:'#d9b252' }, // 1 Ruins
+    { armor:'#42688a', cape:'#294a6e', trim:'#9ce8ff', skin:'#d6ebf7', eye:'#75f5ff', orb:'#70eeff', plume:'#aef6ff' }, // 2 Ice
+    { armor:'#3d2d59', cape:'#251936', trim:'#c96eff', skin:'#bfb0d4', eye:'#f56bff', orb:'#d66eff', plume:'#bd75ff' }, // 3 Necropolis
+    { armor:'#6e2a20', cape:'#421610', trim:'#ff9638', skin:'#c49a8a', eye:'#ffe047', orb:'#ff6b2b', plume:'#ffaa33' }, // 4 Fire Citadel
+    { armor:'#472133', cape:'#290f1d', trim:'#ff526b', skin:'#b89eab', eye:'#ff4757', orb:'#ff526b', plume:'#ff758a' }, // 5 Eclipse Gate
+    { armor:'#3f5e36', cape:'#273d20', trim:'#9be864', skin:'#b6cc9e', eye:'#d4ff59', orb:'#7dff6b', plume:'#b5ff6b' }, // 6 Swamp
+    { armor:'#8f6c38', cape:'#634320', trim:'#ffe27a', skin:'#e0bd92', eye:'#ff6b42', orb:'#ffd959', plume:'#ff7542' }, // 7 Desert
+    { armor:'#54524a', cape:'#383430', trim:'#d4b87c', skin:'#c9bfb0', eye:'#ffae42', orb:'#ffca59', plume:'#e8c97a' }, // 8 Echo Fortress
+    { armor:'#2f665f', cape:'#1e423d', trim:'#70ffdb', skin:'#a8d4cb', eye:'#70ffe0', orb:'#6effd6', plume:'#94ffe8' }, // 9 Crystal Forest
+  ];
+  const PLUME_ALTS = ['#ff5c4d', '#ffd84d', '#58c7ff', '#7dff8a', '#d97aff'];
+
+  // Dark cartoon chibi enemy facing LEFT! (Region-themed + individual faces/accessories + rarity auras!)
+  function drawEnemy(c, x, y, boss, t, theme, scale, form, walk, kind, flinch, atkPose = 0, stage = 0, unitIdx = 0, rarity = 0) {
     const key = boss ? 'boss' : (ENEMY_STYLES[form] ? form : 'beast');
-    const st = ENEMY_STYLES[key];
-    const s = scale * (boss ? 0.96 : 0.68);
-    const isBow = st.weapon === 'bow' || st.weapon === 'recurveBow';
-    const isStaff = st.weapon === 'staff';
+    const baseSt = ENEMY_STYLES[key];
+    const effRarity = boss ? 5 : Math.max(0, Math.min(3, rarity || 0));
+    const eliteScale = boss ? 1 : (effRarity === 3 ? 1.14 : effRarity === 2 ? 1.07 : 1);
+    const region = Math.floor((stage || 0) / 20);
+    const rpal = REGION_ENEMY_PALETTES[region % REGION_ENEMY_PALETTES.length];
+    const seed = (((stage || 0) + 1) * 73 + (unitIdx + 1) * 31) >>> 0;
+    const expr = seed % 5;          // 5 distinct facial expressions
+    const faceDec = (seed >> 3) % 4;// 4 distinct facial details (none, mustache, goatee, warpaint)
+    const acc = (seed >> 5) % 5;    // 5 distinct accessories (plume, headband, bandolier, amulet, alt accent)
+    const sizeVar = boss ? 1 : (0.94 + (seed % 7) * 0.02);
+    const altTint = acc === 4;
+    let weaponChoice = baseSt.weapon;
+    if (!boss) {
+      if (baseSt.weapon === 'bow' || baseSt.weapon === 'recurveBow') {
+        weaponChoice = ['recurveBow', 'crossbow', 'longbow', 'bow'][(seed >> 7) % 4];
+      } else if (baseSt.weapon === 'staff') {
+        weaponChoice = ['staff', 'wand', 'tome', 'scytheStaff'][(seed >> 7) % 4];
+      } else {
+        weaponChoice = ['spear', 'halberd', 'axe', 'mace', 'sword', 'pitchfork', 'club'][(seed >> 7) % 7];
+      }
+    }
+    const st = boss ? {
+      ...baseSt,
+      trim: rpal.trim,
+      eye: rpal.eye,
+      cape: rpal.cape,
+    } : {
+      ...baseSt,
+      armor: altTint ? rpal.cape : rpal.armor,
+      cape: altTint ? rpal.armor : rpal.cape,
+      trim: rpal.trim,
+      skin: key === 'peasant' || key === 'mongolArcher' ? baseSt.skin : rpal.skin,
+      eye: key === 'peasant' || key === 'mongolArcher' ? baseSt.eye : rpal.eye,
+      orb: baseSt.orb ? rpal.orb : baseSt.orb,
+      weapon: weaponChoice,
+    };
+    const plumeCol = PLUME_ALTS[(seed >> 8) % PLUME_ALTS.length];
+    const s = scale * (boss ? 0.96 : 0.68) * sizeVar * eliteScale;
+    const isBow = ['bow', 'recurveBow', 'crossbow', 'longbow'].includes(st.weapon);
+    const isStaff = ['staff', 'wand', 'tome', 'scytheStaff'].includes(st.weapon);
     const lunge = atkPose > 0 && !isBow && !isStaff ? (atkPose < 0.4 ? -atkPose * 14 : Math.sin(((atkPose - 0.4) / 0.6) * Math.PI) * 14) : 0;
     const castHop = atkPose > 0 && isStaff ? Math.sin(atkPose * Math.PI) * 6 : 0;
+    drawRarityAura(c, x + lunge, y - castHop, effRarity, t, s * 1.15, boss);
     c.save();
     c.translate(x + lunge, y - castHop);
     shadow(c, -lunge, castHop + 2, (boss ? 40 : 25) * s, (boss ? 11 : 7.5) * s, theme);
@@ -580,6 +1076,14 @@ const SpTopHeroes = (() => {
       c.moveTo(-19, -40); c.lineTo(-22, -49); c.lineTo(-10, -42);
       c.closePath();
       outlinePath(c, st.trim, 2.5);
+      // Individual chest accessory: diagonal bandolier strap or glowing amulet gem
+      if (acc === 2) {
+        c.strokeStyle = '#3b2416'; c.lineWidth = 4.2;
+        c.beginPath(); c.moveTo(-14, -40); c.lineTo(14, -15); c.stroke();
+        c.fillStyle = st.trim; c.fillRect(-3, -30, 6, 5);
+      } else if (acc === 3) {
+        c.beginPath(); c.arc(0, -30, 4.6, 0, Math.PI * 2); outlinePath(c, rpal.orb || '#ffe066', 2);
+      }
     }
 
     // Back arm
@@ -614,26 +1118,83 @@ const SpTopHeroes = (() => {
       outlinePath(c, st.trim, 2.4);
     }
 
-    // Glowing menacing villain eyes (crisp halo without expensive per-frame shadowBlur!).
-    for (const [ex, ew] of [[0, 4.4], [11, 3.9]]) {
+    // Glowing menacing villain eyes with individual expression (including eyepatch & squinting!)
+    for (let ei = 0; ei < 2; ei++) {
+      const [ex, ew] = ei === 0 ? [0, 4.4] : [11, 3.9];
+      if (!boss && !st.hood && !st.mask && expr === 4 && ei === 0) {
+        // Pirate-style dark eyepatch over one eye
+        c.strokeStyle = INK; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(-14, -5); c.lineTo(14, 3); c.stroke();
+        c.fillStyle = '#1f1c24';
+        c.beginPath(); c.ellipse(ex, 2, 5.2, 4.4, -0.1, 0, Math.PI * 2); c.fill();
+        continue;
+      }
       c.fillStyle = st.eye;
-      c.beginPath();
-      c.moveTo(ex - ew, -0.5);
-      c.lineTo(ex + ew, 2.2);
-      c.lineTo(ex + ew * 0.6, 5.2);
-      c.lineTo(ex - ew * 0.8, 4.2);
-      c.closePath();
-      c.fill();
+      if (!boss && expr === 3) {
+        c.fillRect(ex - ew, 1.2, ew * 2, 2.6);
+      } else {
+        c.beginPath();
+        c.moveTo(ex - ew, -0.5);
+        c.lineTo(ex + ew, 2.2);
+        c.lineTo(ex + ew * 0.6, 5.2);
+        c.lineTo(ex - ew * 0.8, 4.2);
+        c.closePath();
+        c.fill();
+      }
       c.strokeStyle = INK; c.lineWidth = 2.6;
-      c.beginPath(); c.moveTo(ex - ew - 1, -3); c.lineTo(ex + ew + 1, 1.5); c.stroke();
+      const browTilt = expr === 2 ? (ei === 0 ? -2.2 : 0.4) : 0;
+      c.beginPath(); c.moveTo(ex - ew - 1, -3 + browTilt); c.lineTo(ex + ew + 1, 1.5 - browTilt * 0.4); c.stroke();
     }
 
-    // Grumpy sneer / fangs
+    // Individual facial expression & facial details (mustache, goatee, warpaint, scar)
     if (!st.hood && !st.mask) {
-      c.strokeStyle = '#361c24'; c.lineWidth = 2.1;
-      c.beginPath(); c.moveTo(3, 10.5); c.lineTo(10.5, 9); c.stroke();
-      c.fillStyle = '#ffffff';
-      c.beginPath(); c.moveTo(4.5, 10.2); c.lineTo(6, 13.5); c.lineTo(7.5, 10); c.closePath(); c.fill();
+      if (expr === 1) {
+        // Fierce open battle shout with teeth
+        c.fillStyle = '#3b151e';
+        c.beginPath(); c.ellipse(6, 11, 5.5, 4, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#fff'; c.fillRect(3, 8.2, 6, 2.2);
+      } else if (expr === 2) {
+        // Crooked smirk + diagonal cheek scar
+        c.strokeStyle = '#361c24'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(2, 11); c.quadraticCurveTo(7, 12.5, 11, 8.5); c.stroke();
+        c.strokeStyle = '#b05a5a'; c.lineWidth = 1.6;
+        c.beginPath(); c.moveTo(-6, 5); c.lineTo(-2, 12); c.stroke();
+      } else if (expr === 3) {
+        // Clenched grit teeth
+        c.fillStyle = '#fff'; c.strokeStyle = INK; c.lineWidth = 1.5;
+        c.fillRect(1, 9, 10, 4.2); c.strokeRect(1, 9, 10, 4.2);
+      } else {
+        // Classic grumpy sneer + fang
+        c.strokeStyle = '#361c24'; c.lineWidth = 2.1;
+        c.beginPath(); c.moveTo(3, 10.5); c.lineTo(10.5, 9); c.stroke();
+        c.fillStyle = '#ffffff';
+        c.beginPath(); c.moveTo(4.5, 10.2); c.lineTo(6, 13.5); c.lineTo(7.5, 10); c.closePath(); c.fill();
+      }
+      if (!boss && faceDec === 1) {
+        // Bandit mustache
+        c.strokeStyle = st.hair; c.lineWidth = 2.6;
+        c.beginPath(); c.moveTo(6, 8); c.quadraticCurveTo(1, 9, -2, 11.5); c.moveTo(6, 8); c.quadraticCurveTo(11, 9, 13.5, 11); c.stroke();
+      } else if (!boss && faceDec === 2) {
+        // Short goatee beard
+        c.fillStyle = st.hair;
+        c.beginPath(); c.moveTo(2, 13); c.lineTo(6, 19); c.lineTo(10, 13); c.closePath(); c.fill();
+      } else if (!boss && faceDec === 3) {
+        // War-paint stripes on cheeks
+        c.strokeStyle = rpal.trim; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(-7, 6); c.lineTo(-3, 9); c.moveTo(-8, 9); c.lineTo(-4, 12); c.stroke();
+      }
+    }
+
+    // Individual head accessory: feather plume or fluttering bandana tails
+    if (!boss && acc === 0) {
+      c.beginPath();
+      c.moveTo(-6, -21); c.quadraticCurveTo(-18, -36, -4, -39); c.quadraticCurveTo(-2, -29, 0, -21);
+      c.closePath();
+      outlinePath(c, plumeCol, 2.2);
+    } else if (!boss && acc === 1) {
+      const tw = Math.sin(t * 7 + unitIdx) * 3;
+      c.fillStyle = plumeCol; c.strokeStyle = INK; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(-16, -6); c.lineTo(-31, -2 + tw); c.lineTo(-27, 4 + tw); c.lineTo(-15, 0); c.closePath(); c.fill(); c.stroke();
     }
 
     // Helm / Hood / Straw Hat / Mongol Hat / Horns / Boss Crown!
@@ -808,6 +1369,131 @@ const SpTopHeroes = (() => {
       c.strokeStyle = st.armor; c.lineWidth = 4.2;
       c.beginPath(); c.moveTo(-26, -6); c.lineTo(handX, handY); c.stroke();
       c.beginPath(); c.arc(handX, handY, 5.2, 0, Math.PI * 2); outlinePath(c, st.skin, 2.4);
+    } else if (st.weapon === 'spear') {
+      // Long steel spear with fluttering pennant tassel
+      c.fillStyle = '#754b2c'; c.strokeStyle = INK; c.lineWidth = 2.4;
+      c.fillRect(-1.5, -52, 4.5, 68); c.strokeRect(-1.5, -52, 4.5, 68);
+      c.beginPath(); c.moveTo(0.8, -68); c.lineTo(8, -48); c.lineTo(0.8, -42); c.lineTo(-6.5, -48); c.closePath();
+      outlinePath(c, '#c4cdd9', 2.4);
+      c.fillStyle = st.trim;
+      c.beginPath(); c.moveTo(2, -44); c.lineTo(13, -38); c.lineTo(9, -31); c.lineTo(1, -39); c.closePath(); c.fill(); c.stroke();
+    } else if (st.weapon === 'halberd') {
+      // Polearm halberd: tall shaft + crescent axe blade + back hook + spear spike
+      c.fillStyle = '#634028'; c.strokeStyle = INK; c.lineWidth = 2.4;
+      c.fillRect(-2, -52, 5, 68); c.strokeRect(-2, -52, 5, 68);
+      c.beginPath(); c.moveTo(0.5, -67); c.lineTo(6.5, -50); c.lineTo(-5.5, -50); c.closePath();
+      outlinePath(c, '#b9c4d1', 2.2);
+      c.beginPath(); c.moveTo(2.5, -50); c.quadraticCurveTo(22, -44, 17, -26); c.lineTo(2.5, -31); c.closePath();
+      outlinePath(c, '#9aa5b5', 2.4);
+      c.beginPath(); c.moveTo(-2, -42); c.lineTo(-12, -39); c.lineTo(-2, -34); c.closePath();
+      outlinePath(c, '#8d96a6', 2);
+    } else if (st.weapon === 'mace') {
+      // Spiked iron morningstar mace
+      c.fillStyle = '#4f3a36'; c.strokeStyle = INK; c.lineWidth = 2.4;
+      c.fillRect(-2, -38, 4.5, 48); c.strokeRect(-2, -38, 4.5, 48);
+      c.beginPath(); c.arc(0.5, -42, 9.5, 0, Math.PI * 2); outlinePath(c, '#6a7282', 2.6);
+      c.fillStyle = '#d4dbe6';
+      for (const [sx, sy] of [[-11, -42], [12, -42], [0.5, -53], [-7, -49], [8, -49]]) {
+        c.beginPath(); c.arc(sx, sy, 2.8, 0, Math.PI * 2); c.fill(); c.stroke();
+      }
+    } else if (st.weapon === 'club') {
+      // Chunky iron-banded wooden war club
+      c.beginPath(); c.moveTo(-3, 6); c.lineTo(-8, -32); c.quadraticCurveTo(0, -44, 10, -32); c.lineTo(4, 6); c.closePath();
+      outlinePath(c, '#7a5230', 2.6);
+      c.strokeStyle = '#3d424d'; c.lineWidth = 3.5;
+      c.beginPath(); c.moveTo(-6, -24); c.lineTo(8, -24); c.moveTo(-5, -14); c.lineTo(6, -14); c.stroke();
+    } else if (st.weapon === 'crossbow') {
+      // Wooden crossbow with curved steel prod, taut string & disappearing bolt on release!
+      const drawing = atkPose > 0 && atkPose < 0.54;
+      const released = atkPose >= 0.54;
+      const pull = drawing ? Math.min(1, atkPose / 0.46) * 5 : released ? 0 : 3;
+      // Horizontal stock
+      c.beginPath();
+      if (c.roundRect) c.roundRect(-14, -6, 36, 7, 3); else c.rect(-14, -6, 36, 7);
+      outlinePath(c, '#7a4f2e', 2.4);
+      // Steel prod mounted vertically at front
+      c.strokeStyle = INK; c.lineWidth = 6.5;
+      c.beginPath(); c.moveTo(18, -19); c.quadraticCurveTo(25, -2.5, 18, 14); c.stroke();
+      c.strokeStyle = '#aeb9c7'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(18, -19); c.quadraticCurveTo(25, -2.5, 18, 14); c.stroke();
+      // Taut string
+      c.strokeStyle = '#fff5dc'; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(18, -18); c.lineTo(released ? 16 : (4 - pull), -2.5); c.lineTo(18, 13); c.stroke();
+      // Loaded bolt
+      if (!released) {
+        c.strokeStyle = INK; c.lineWidth = 3.4;
+        c.beginPath(); c.moveTo(4 - pull, -2.5); c.lineTo(29 - pull * 0.4, -2.5); c.stroke();
+        c.strokeStyle = '#ffe56b'; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(4 - pull, -2.5); c.lineTo(29 - pull * 0.4, -2.5); c.stroke();
+      }
+      // Second hand steadying the stock
+      c.strokeStyle = INK; c.lineWidth = 7.2; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-24, -4); c.lineTo(-4, 0); c.stroke();
+      c.strokeStyle = st.armor; c.lineWidth = 3.8;
+      c.beginPath(); c.moveTo(-24, -4); c.lineTo(-4, 0); c.stroke();
+      c.beginPath(); c.arc(-4, 0, 4.8, 0, Math.PI * 2); outlinePath(c, st.skin, 2.2);
+    } else if (st.weapon === 'longbow') {
+      // Tall curved dark-wood English longbow with flexing draw & arrow release!
+      const drawing = atkPose > 0 && atkPose < 0.54;
+      const released = atkPose >= 0.54;
+      const pull = drawing ? Math.min(1, atkPose / 0.46) * 15 : released ? Math.max(0, Math.sin(((atkPose - 0.54) / 0.46) * Math.PI * 2) * 3) : 2;
+      const bend = drawing ? (pull / 15) * 6 : 0;
+      const nockX = -5 - pull;
+      c.beginPath(); c.moveTo(-2 - bend, -35); c.quadraticCurveTo(22, -2, -2 - bend, 31);
+      c.strokeStyle = INK; c.lineWidth = 8.4; c.stroke();
+      c.strokeStyle = '#6e4526'; c.lineWidth = 4.2; c.stroke();
+      c.strokeStyle = '#f5ecd2'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(-2 - bend, -33); c.lineTo(nockX, -2); c.lineTo(-2 - bend, 29); c.stroke();
+      if (!released) {
+        const tipX = 24 - pull * 0.7;
+        c.strokeStyle = INK; c.lineWidth = 4;
+        c.beginPath(); c.moveTo(nockX, -2); c.lineTo(tipX, -2); c.stroke();
+        c.strokeStyle = '#ffe975'; c.lineWidth = 2.4;
+        c.beginPath(); c.moveTo(nockX, -2); c.lineTo(tipX, -2); c.stroke();
+      }
+      const handX = released ? -18 : nockX;
+      const handY = released ? -6 : -2;
+      c.strokeStyle = INK; c.lineWidth = 8; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-26, -6); c.lineTo(handX, handY); c.stroke();
+      c.strokeStyle = st.armor; c.lineWidth = 4.2;
+      c.beginPath(); c.moveTo(-26, -6); c.lineTo(handX, handY); c.stroke();
+      c.beginPath(); c.arc(handX, handY, 5.2, 0, Math.PI * 2); outlinePath(c, st.skin, 2.4);
+    } else if (st.weapon === 'wand') {
+      // Short ornate wand with glowing star/crystal tip
+      c.strokeStyle = INK; c.lineWidth = 6.2;
+      c.beginPath(); c.moveTo(0, 6); c.lineTo(4, -22); c.stroke();
+      c.strokeStyle = '#6b422e'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(0, 6); c.lineTo(4, -22); c.stroke();
+      c.beginPath(); c.moveTo(4, -33); c.lineTo(10, -24); c.lineTo(4, -17); c.lineTo(-2, -24); c.closePath();
+      outlinePath(c, st.orb || '#70e8ff', 2.2);
+      if (atkPose > 0 && atkPose < 0.65) {
+        c.beginPath(); c.arc(4, -25, 9 + Math.sin(atkPose * Math.PI) * 6, 0, Math.PI * 2);
+        c.fillStyle = (st.orb || '#70e8ff') + '66'; c.fill();
+      }
+    } else if (st.weapon === 'tome') {
+      // Open floating dark spellbook with glowing rune pages!
+      const bob = Math.sin(t * 6) * 2;
+      c.save(); c.translate(4, -18 + bob); c.rotate(-0.18);
+      c.beginPath(); c.moveTo(0, -10); c.lineTo(-14, -14); c.lineTo(-14, 6); c.lineTo(0, 10); c.closePath();
+      outlinePath(c, '#f2e8cf', 2.2);
+      c.beginPath(); c.moveTo(0, -10); c.lineTo(14, -14); c.lineTo(14, 6); c.lineTo(0, 10); c.closePath();
+      outlinePath(c, '#fff6df', 2.2);
+      c.strokeStyle = st.orb || '#c96eff'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(-9, -6); c.lineTo(-4, -5); c.moveTo(4, -5); c.lineTo(9, -6); c.moveTo(-9, 1); c.lineTo(-4, 2); c.stroke();
+      if (atkPose > 0 && atkPose < 0.65) {
+        c.beginPath(); c.arc(0, -8, 10 + Math.sin(atkPose * Math.PI) * 8, 0, Math.PI * 2);
+        c.fillStyle = (st.orb || '#c96eff') + '66'; c.fill();
+      }
+      c.restore();
+    } else if (st.weapon === 'scytheStaff') {
+      // Tall arcane staff topped with a glowing curved energy scythe blade
+      c.strokeStyle = INK; c.lineWidth = 7.2;
+      c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -34); c.stroke();
+      c.strokeStyle = '#3f2c4a'; c.lineWidth = 3.5;
+      c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -34); c.stroke();
+      c.beginPath(); c.moveTo(0, -36); c.quadraticCurveTo(20, -40, 24, -18); c.quadraticCurveTo(10, -28, 0, -26); c.closePath();
+      outlinePath(c, st.orb || '#ff5e9a', 2.4);
+      c.beginPath(); c.arc(0, -36, 5.5, 0, Math.PI * 2); outlinePath(c, '#ffe066', 2);
     } else {
       c.strokeStyle = INK; c.lineWidth = 7.2;
       c.beginPath(); c.moveTo(0, 14); c.lineTo(0, -32); c.stroke();
@@ -1153,9 +1839,108 @@ const SpTopHeroes = (() => {
     c.restore();
   }
 
+  function drawKeyDrop(c, x, y, t, count = 1) {
+    const beam = c.createLinearGradient(x, y - 72, x, y);
+    beam.addColorStop(0, '#ffe06600');
+    beam.addColorStop(1, '#ffd54d88');
+    c.fillStyle = beam;
+    c.fillRect(x - 8, y - 72, 16, 72);
+    SpArt.glow(c, x, y - 14, 20, '#ffd84d88');
+
+    const bob = Math.abs(Math.sin(t * 4.5 + x * 0.1)) * 4;
+    c.save();
+    c.translate(x, y - 15 - bob);
+    c.rotate(-0.42);
+
+    const goldGrad = c.createLinearGradient(-12, -8, 14, 8);
+    goldGrad.addColorStop(0, '#ffe97d');
+    goldGrad.addColorStop(0.55, '#ffd54a');
+    goldGrad.addColorStop(1, '#e09618');
+
+    // Shaft + two teeth (thick ink outline, cel-shaded gold fill)
+    c.fillStyle = goldGrad;
+    c.strokeStyle = INK;
+    c.lineWidth = 2.6;
+    c.lineJoin = 'round';
+    c.beginPath();
+    c.roundRect(-2, -3, 16, 6, 2.5);
+    c.fill();
+    c.stroke();
+
+    c.beginPath();
+    c.moveTo(6, 2.5);
+    c.lineTo(6, 8.5);
+    c.lineTo(9.5, 8.5);
+    c.lineTo(9.5, 5.5);
+    c.lineTo(11.5, 5.5);
+    c.lineTo(11.5, 9.5);
+    c.lineTo(14.5, 9.5);
+    c.lineTo(14.5, 2.5);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    // Ornate circular bow
+    c.beginPath();
+    c.arc(-7, 0, 7.5, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+
+    // Inner cutout hole
+    c.beginPath();
+    c.arc(-7, 0, 2.8, 0, Math.PI * 2);
+    c.fillStyle = '#3a240e';
+    c.fill();
+    c.lineWidth = 1.6;
+    c.stroke();
+
+    // Tiny crimson gem accent on bow top
+    c.beginPath();
+    c.arc(-11.8, -3.6, 2.1, 0, Math.PI * 2);
+    c.fillStyle = '#ff4b5c';
+    c.fill();
+    c.lineWidth = 1.3;
+    c.stroke();
+
+    // Crisp white specular highlights
+    c.strokeStyle = 'rgba(255,255,255,0.88)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.arc(-7, 0, 5.2, -2.5, -1.1);
+    c.stroke();
+    c.beginPath();
+    c.moveTo(1, -1.1);
+    c.lineTo(11, -1.1);
+    c.stroke();
+    c.restore();
+
+    // Two twinkling 4-point star sparkles
+    for (let i = 0; i < 2; i++) {
+      const ph = Math.sin(t * 6.5 + i * 2.4 + x * 0.2);
+      if (ph <= -0.2) continue;
+      const sx = x + (i === 0 ? -11 : 12);
+      const sy = y - 16 - bob + (i === 0 ? -8 : -1);
+      const r = 2.4 + (ph + 0.2) * 2.2;
+      c.save();
+      c.translate(sx, sy);
+      c.fillStyle = '#fff7c2';
+      c.beginPath();
+      c.moveTo(0, -r); c.lineTo(r * 0.28, -r * 0.28);
+      c.lineTo(r, 0); c.lineTo(r * 0.28, r * 0.28);
+      c.lineTo(0, r); c.lineTo(-r * 0.28, r * 0.28);
+      c.lineTo(-r, 0); c.lineTo(-r * 0.28, -r * 0.28);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+
+    drawDamageText(c, x, y - 34, count > 1 ? ('×' + count + ' Klucz') : 'Klucz', '#ffe36e');
+  }
+
   function drawDrop(c, d, t, theme) {
     const y = d.y - 2;
     shadow(c, d.x, y, 16, 5, theme);
+    if (d.keys > 0) { drawKeyDrop(c, d.x, y, t, d.keys); return; }
     if (!d.item) { drawMeat(c, d.x, y, t); return; }
     const col = SP.rarities[d.item.rarity].color;
     const high = d.item.rarity >= 2;
@@ -1432,6 +2217,7 @@ const SpTopHeroes = (() => {
     drawBackground,
     drawTeamRing,
     drawBossRing,
+    drawRarityAura,
     drawHero,
     drawPortrait,
     drawEnemy,

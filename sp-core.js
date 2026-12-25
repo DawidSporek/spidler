@@ -16,6 +16,11 @@ const SpCore=(()=>{
     s.paused=false;
     s.worldOffset??=0;
     s.xp??=SP.heroes.map(()=>0);
+    s.levels=Array.isArray(s.levels)?s.levels:SP.heroes.map(()=>1);
+    while(s.levels.length<SP.heroes.length)s.levels.push(1);
+    while(s.xp.length<SP.heroes.length)s.xp.push(0);
+    if(!Array.isArray(s.heroRarities))s.heroRarities=[];
+    while(s.heroRarities.length<SP.heroes.length)s.heroRarities.push(rollRarity(0));
     s.bestWave=s.bestWave&&typeof s.bestWave==='object'?s.bestWave:{};
     s.bestWave[s.stage]=Math.max(s.bestWave[s.stage]||0,s.wave||0);
     s.keys=Number.isFinite(s.keys)?Math.max(0,Math.floor(s.keys)):3;
@@ -28,7 +33,10 @@ const SpCore=(()=>{
     s.arenaRating=Number.isFinite(s.arenaRating)?Math.max(100,Math.floor(s.arenaRating)):1000;
     s.arenaWins=Number.isFinite(s.arenaWins)?Math.max(0,Math.floor(s.arenaWins)):0;
     s.arenaLosses=Number.isFinite(s.arenaLosses)?Math.max(0,Math.floor(s.arenaLosses)):0;
+    s.tutorialStep=Number.isFinite(s.tutorialStep)?Math.max(0,Math.floor(s.tutorialStep)):0;
+    s.tutorialDone=!!s.tutorialDone;
     s.formation=s.formation&&typeof s.formation==='object'?s.formation:{};
+    if(typeof s.avatar!=='string'||!s.avatar)s.avatar='hero:'+(s.team?.[0]??0);
     if(!s.sixStarterDone){
       s.sixStarterDone=true;
       s.slots=Math.max(s.slots||3,6);
@@ -59,6 +67,8 @@ const SpCore=(()=>{
     s.accountXp??=Math.max(0,(s.progress.waves||0)*35+s.stage*100);
     s.claims??=Object.fromEntries(SpWorld.quests.map(q=>[q.key,0]));
     s.mana??=SP.heroes.map((_,id)=>manaMax(s,id));
+    while(s.mana.length<SP.heroes.length)s.mana.push(manaMax(s,s.mana.length));
+    ensureVillageWorkers(s);
     SpField.ensureTeam(s);
     if(s.battle)s.battle.drops??=[];
     if(s.battle)s.battle.healTimer=Math.min(1,s.battle.healTimer??1);
@@ -130,11 +140,22 @@ const SpCore=(()=>{
   const power=s=>Object.values(powerParts(s)).reduce((a,b)=>a+b,0);
   const accountLevel=s=>s.townHall||1;
   const techDefs=[
-    {key:'atk',name:'Taktyka ataku',desc:'+8% obrażeń wszystkich bohaterów / poz.',icon:'⚔',baseCost:120,baseSec:60},
-    {key:'hp',name:'Fortyfikacja HP',desc:'+10% maks. HP wszystkich bohaterów / poz.',icon:'❤',baseCost:140,baseSec:90},
-    {key:'mana',name:'Kręgi many',desc:'+12% regeneracji many / poz.',icon:'✦',baseCost:160,baseSec:120},
-    {key:'archer',name:'Mistrzostwo łuku',desc:'+15% obrażeń i +20 zasięgu łuczników / poz.',icon:'➶',baseCost:180,baseSec:180}
+    {key:'atk',    name:'Taktyka ataku',     desc:'+8% obrażeń wszystkich bohaterów / poz.',             icon:'⚔', baseCost:120, baseSec:60,  x:50, y:470, req:[]},
+    {key:'hp',     name:'Fortyfikacja HP',   desc:'+10% maks. HP wszystkich bohaterów / poz.',           icon:'❤', baseCost:140, baseSec:90,  x:26, y:370, req:['atk']},
+    {key:'mana',   name:'Kręgi many',        desc:'+12% regeneracji many / poz.',                        icon:'✦', baseCost:160, baseSec:120, x:74, y:370, req:['atk']},
+    {key:'armor',  name:'Pancerz straży',    desc:'+12% maks. HP i wytrzymałości drużyny / poz.',        icon:'🛡', baseCost:190, baseSec:140, x:18, y:270, req:['hp']},
+    {key:'archer', name:'Mistrzostwo łuku',  desc:'+15% obrażeń łuczników / poz.',                       icon:'➶', baseCost:180, baseSec:180, x:50, y:270, req:['hp','mana']},
+    {key:'mage',   name:'Tajemnice magii',   desc:'+15% obrażeń magów / poz.',                           icon:'🔮', baseCost:200, baseSec:180, x:82, y:270, req:['mana']},
+    {key:'warrior',name:'Szał wojownika',    desc:'+15% obrażeń wojowników / poz.',                      icon:'🪓', baseCost:240, baseSec:210, x:18, y:170, req:['armor']},
+    {key:'econ',   name:'Skarbiec królestwa',desc:'+15% pasywnego złota wioski / poz.',                  icon:'🪙', baseCost:220, baseSec:180, x:50, y:170, req:['archer']},
+    {key:'crit',   name:'Furia burzy',       desc:'+10% obrażeń i +8% regeneracji many / poz.',          icon:'⚡', baseCost:260, baseSec:240, x:82, y:170, req:['mage']},
+    {key:'titan',  name:'Moc Tytanów',       desc:'+14% maks. HP i +10% obrażeń wszystkich / poz.',      icon:'👑', baseCost:360, baseSec:300, x:34, y:68,  req:['warrior','econ']},
+    {key:'ascend', name:'Wyniesienie',       desc:'+15% obrażeń i +15% regeneracji many / poz.',         icon:'🌟', baseCost:380, baseSec:300, x:66, y:68,  req:['econ','crit']},
   ];
+  function techUnlocked(s,key){
+    const d=techDefs.find(t=>t.key===key);if(!d)return false;
+    return (d.req||[]).every(rk=>(s.tech?.[rk]||0)>=1);
+  }
   const townHallCost=s=>({gold:Math.round(250*Math.pow(1.65,(s.townHall||1)-1)),ore:Math.round(12*Math.pow(1.45,(s.townHall||1)-1))});
   function upgradeTownHall(s){
     const c=townHallCost(s);
@@ -155,7 +176,7 @@ const SpCore=(()=>{
   };
   function startTech(s,key){
     const d=techDefs.find(t=>t.key===key);
-    if(!d||s.techResearch)return false;
+    if(!d||s.techResearch||!techUnlocked(s,key))return false;
     const lv=s.tech?.[key]||0;
     if(lv>=(s.townHall||1)*2)return false;
     const cost=techCost(s,key);
@@ -178,8 +199,11 @@ const SpCore=(()=>{
   function recruitWithKey(s,id){
     if(!SP.heroes[id]||s.roster.includes(id))return false;
     if((s.heroKeys||0)<1)return false;
+    if(!Array.isArray(s.heroRarities))s.heroRarities=[];
+    s.heroRarities[id]=rollRarity(0);
     s.heroKeys-=1;s.roster.push(id);
     if(s.team.length<s.slots&&!s.team.includes(id))s.team.push(id);
+    ensureVillageWorkers(s);
     return true;
   }
   function totals(s){
@@ -187,11 +211,39 @@ const SpCore=(()=>{
     equippedItems(s).forEach(i=>Object.entries(i.stats).forEach(([k,v])=>result[k]+=v));return result;
   }
   const buildingDefs=[
-    {key:'goldmine',name:'Kopalnia złota',desc:'+2 złota/s za poziom (pasywny dochód)',icon:'⛏',baseGold:100,baseOre:0,maxPerTh:2},
-    {key:'quarry',name:'Kamieniołom',desc:'+0.25 rudy/s za poziom (surowce do Ratusza)',icon:'🪨',baseGold:120,baseOre:0,maxPerTh:2},
-    {key:'watchtower',name:'Wieża strażnicza',desc:'+6% maks. HP drużyny za poziom',icon:'🗼',baseGold:180,baseOre:5,maxPerTh:2},
-    {key:'tavern',name:'Karczma',desc:'+8% złota z potyczek za poziom',icon:'🍺',baseGold:200,baseOre:6,maxPerTh:2}
+    {key:'goldmine',   name:'Kopalnia złota',   desc:'+2 złota/s za poziom (pasywny dochód)',     icon:'⛏',  baseGold:100, baseOre:0,  maxPerTh:2, reqTh:1},
+    {key:'quarry',     name:'Kamieniołom',      desc:'+0.25 rudy/s za poziom (surowce)',          icon:'🪨', baseGold:120, baseOre:0,  maxPerTh:2, reqTh:1},
+    {key:'farm',       name:'Farma',            desc:'+1.5 złota/s i +4% HP drużyny / poz.',      icon:'🌾', baseGold:110, baseOre:0,  maxPerTh:2, reqTh:1},
+    {key:'lumber',     name:'Tartak',           desc:'+0.2 rudy/s i +2% ataku / poz.',            icon:'🪵', baseGold:130, baseOre:0,  maxPerTh:2, reqTh:1},
+    {key:'smithy',     name:'Kuźnia',           desc:'+5% obrażeń drużyny / poz.',                icon:'⚒',  baseGold:180, baseOre:4,  maxPerTh:2, reqTh:2},
+    {key:'watchtower', name:'Wieża strażnicza', desc:'+6% maks. HP drużyny / poz.',               icon:'🗼', baseGold:180, baseOre:5,  maxPerTh:2, reqTh:2},
+    {key:'tavern',     name:'Karczma',          desc:'+8% złota z potyczek / poz.',               icon:'🍺', baseGold:200, baseOre:6,  maxPerTh:2, reqTh:2},
+    {key:'market',     name:'Targowisko',       desc:'+10% złota z potyczek / poz.',              icon:'🏪', baseGold:220, baseOre:6,  maxPerTh:2, reqTh:2},
+    {key:'academy',    name:'Akademia',         desc:'+8% regeneracji many / poz.',               icon:'📚', baseGold:260, baseOre:9,  maxPerTh:2, reqTh:3},
+    {key:'alchemist',  name:'Alchemik',         desc:'+6% obrażeń i +6% HP / poz.',               icon:'🧪', baseGold:280, baseOre:10, maxPerTh:2, reqTh:3},
+    {key:'stable',     name:'Stajnia',          desc:'+4% ataku i +1 złota/s / poz.',             icon:'🐎', baseGold:270, baseOre:8,  maxPerTh:2, reqTh:3},
+    {key:'chapel',     name:'Kaplica',          desc:'+8% maks. HP i +5% regeneracji many / poz.',icon:'⛪', baseGold:340, baseOre:14, maxPerTh:2, reqTh:4},
+    {key:'treasury',   name:'Skarbiec',         desc:'+4 złota/s za poziom (bogactwo wioski)',    icon:'💰', baseGold:360, baseOre:16, maxPerTh:2, reqTh:4},
+    {key:'windmill',   name:'Wiatrak',          desc:'+2.5 złota/s i +4% maks. HP / poz.',        icon:'🌬', baseGold:150, baseOre:2,  maxPerTh:2, reqTh:1},
+    {key:'deepmine',   name:'Głęboka kopalnia', desc:'+3 złota/s i +0.3 rudy/s / poz.',           icon:'⛏',  baseGold:210, baseOre:5,  maxPerTh:2, reqTh:2},
+    {key:'sawmill2',   name:'Leśny tartak',     desc:'+0.35 rudy/s i +3% ataku / poz.',           icon:'🪓', baseGold:200, baseOre:4,  maxPerTh:2, reqTh:2},
+    {key:'fishery',    name:'Przystań rybacka', desc:'+3 złota/s i +5% regeneracji many / poz.',  icon:'🎣', baseGold:220, baseOre:5,  maxPerTh:2, reqTh:2},
   ];
+  const featureUnlocks={
+    'Wyprawa':     {label:'Od początku',            check:()=>true},
+    'Drużyna':     {label:'Od początku',            check:()=>true},
+    'Ustawienia':  {label:'Od początku',            check:()=>true},
+    'Ekwipunek':   {label:'Lokacja 1 · Fala 4',     check:s=>(s.unlocked||0)>=1||(s.bestWave?.[0]||0)>=3||(s.wave||0)>=3},
+    'Misje':       {label:'Lokacja 1 · Fala 6',     check:s=>(s.unlocked||0)>=1||(s.bestWave?.[0]||0)>=5||(s.wave||0)>=5},
+    'Skrzynki':    {label:'Lokacja 2',              check:s=>(s.unlocked||0)>=1},
+    'Mapa':        {label:'Lokacja 2',              check:s=>(s.unlocked||0)>=1},
+    'Wioska':      {label:'Lokacja 3',              check:s=>(s.unlocked||0)>=2},
+    'Przywołańce': {label:'Lokacja 4',              check:s=>(s.unlocked||0)>=3},
+    'Arena':       {label:'Lokacja 5',              check:s=>(s.unlocked||0)>=4},
+    'Ranking':     {label:'Lokacja 6',              check:s=>(s.unlocked||0)>=5},
+  };
+  const isUnlocked=(s,name)=>featureUnlocks[name]?featureUnlocks[name].check(s):true;
+  const unlockText=name=>featureUnlocks[name]?featureUnlocks[name].label:'';
   const buildingCost=(s,key)=>{
     const d=buildingDefs.find(b=>b.key===key);if(!d)return {gold:0,ore:0};
     const lv=s.buildings?.[key]||0;
@@ -202,7 +254,8 @@ const SpCore=(()=>{
   };
   function upgradeBuilding(s,key){
     const d=buildingDefs.find(b=>b.key===key);if(!d)return false;
-    s.buildings??={goldmine:0,quarry:0,watchtower:0,tavern:0};
+    if((s.townHall||1)<(d.reqTh||1))return false;
+    s.buildings??={};
     const lv=s.buildings[key]||0;
     if(lv>=(s.townHall||1)*d.maxPerTh)return false;
     const c=buildingCost(s,key);
@@ -211,28 +264,78 @@ const SpCore=(()=>{
     s.buildings[key]=lv+1;
     return true;
   }
+  const CORE_BUILDINGS=['ratusz','tech','koszary'];
+  const isBuildingBuilt=(s,key)=>CORE_BUILDINGS.includes(key)||(s.buildings?.[key]||0)>0;
+  function workersAt(s,key){
+    const w=s.villageWorkers||{};
+    return (s.roster||[]).filter(id=>w[id]===key);
+  }
+  function ensureVillageWorkers(s){
+    if(!s)return;
+    s.villageWorkers=s.villageWorkers&&typeof s.villageWorkers==='object'?s.villageWorkers:{};
+    const built=[...CORE_BUILDINGS,...buildingDefs.map(b=>b.key).filter(k=>(s.buildings?.[k]||0)>0)];
+    for(const k of Object.keys(s.villageWorkers)){
+      const hid=Number(k);
+      if(!(s.roster||[]).includes(hid)||!built.includes(s.villageWorkers[k]))delete s.villageWorkers[k];
+    }
+    for(const id of (s.roster||[])){
+      if(!s.villageWorkers[id]){
+        let best=built[0],bestCount=Infinity;
+        for(const bKey of built){
+          const cnt=workersAt(s,bKey).length;
+          if(cnt<bestCount){bestCount=cnt;best=bKey;}
+        }
+        s.villageWorkers[id]=best;
+      }
+    }
+  }
+  function assignWorker(s,heroId,key){
+    if(!(s.roster||[]).includes(heroId)||!isBuildingBuilt(s,key))return false;
+    s.villageWorkers??={};
+    s.villageWorkers[heroId]=key;
+    return true;
+  }
   function villageIncomeTick(s,dt){
     if(dt<=0)return;
-    const gm=s.buildings?.goldmine||0,qr=s.buildings?.quarry||0;
-    if(!gm&&!qr)return;
+    const b=s.buildings||{};
+    const wm=k=>1+workersAt(s,k).length*0.25;
+    const gps=((b.goldmine||0)*2*wm('goldmine')+(b.farm||0)*1.5*wm('farm')+(b.stable||0)*1*wm('stable')+(b.treasury||0)*4*wm('treasury')+(b.windmill||0)*2.5*wm('windmill')+(b.deepmine||0)*3*wm('deepmine')+(b.fishery||0)*3*wm('fishery')+workersAt(s,'ratusz').length*1.0)*(1+(s.tech?.econ||0)*0.15);
+    const ops=(b.quarry||0)*0.25*wm('quarry')+(b.lumber||0)*0.2*wm('lumber')+(b.deepmine||0)*0.3*wm('deepmine')+(b.sawmill2||0)*0.35*wm('sawmill2');
+    if(!gps&&!ops)return;
     s.buildingFrac??={gold:0,ore:0};
-    if(gm){
-      s.buildingFrac.gold+=gm*2*dt;
+    if(gps){
+      s.buildingFrac.gold+=gps*dt;
       const g=Math.floor(s.buildingFrac.gold);
       if(g>0){s.buildingFrac.gold-=g;s.gold+=g;}
     }
-    if(qr){
-      s.buildingFrac.ore+=qr*0.25*dt;
+    if(ops){
+      s.buildingFrac.ore+=ops*dt;
       const o=Math.floor(s.buildingFrac.ore);
       if(o>0){s.buildingFrac.ore-=o;s.ore=(s.ore||0)+o;}
     }
   }
-  function heroMax(s,id){const hpMult=1+(s.tech?.hp||0)*.10+(s.buildings?.watchtower||0)*.06;return Math.round((120+s.levels[id]*15+totals(s).wytrzymałość*2)*hpMult);}
+  function heroAuraRarity(s,id){
+    const base=(Array.isArray(s.heroRarities)&&Number.isInteger(s.heroRarities[id]))?s.heroRarities[id]:(SP.heroes[id]?.rarity||0);
+    const gear=heroGear(s,id);
+    let best=base;
+    for(const itemId of Object.values(gear||{})){
+      if(!itemId)continue;
+      const it=s.inventory?.find(i=>i.id===itemId);
+      if(it&&it.rarity>best)best=it.rarity;
+    }
+    return Math.max(0,Math.min(4,best));
+  }
+  function heroMax(s,id){
+    const b=s.buildings||{};
+    const hpMult=1+(s.tech?.hp||0)*.10+(s.tech?.armor||0)*.12+(s.tech?.titan||0)*.14+(b.watchtower||0)*.06+(b.farm||0)*.04+(b.alchemist||0)*.06+(b.chapel||0)*.08+(b.windmill||0)*.04;
+    return Math.round((120+s.levels[id]*15+totals(s).wytrzymałość*2)*hpMult);
+  }
   function bump(s,key,n=1){s.progress[key]=(s.progress[key]||0)+n;}
   function manaMax(s,id){return 100+s.levels[id]*2;}
   function advanceResources(s,dt){
     const b=s.battle;
-    const manaMult=1+(s.tech?.mana||0)*.12;
+    const bd=s.buildings||{};
+    const manaMult=1+(s.tech?.mana||0)*.12+(s.tech?.crit||0)*.08+(s.tech?.ascend||0)*.15+(bd.academy||0)*.08+(bd.chapel||0)*.05+(bd.fishery||0)*.05+workersAt(s,'tech').length*.04;
     for(const id of s.team){
       s.mana[id]=Math.min(manaMax(s,id),s.mana[id]+7*manaMult*dt);
       if(!b?.skillTimers?.[id])continue;
@@ -252,9 +355,18 @@ const SpCore=(()=>{
       if(j<mongolsEnd)return 'archer';
       return j%2===0?'caster':'archer';
     });
+    const hpMults=[1,1.45,2.05,2.8];
+    const rarities=boss?[5]:kinds.map(()=>{
+      const r=Math.random();
+      if(s.wave>=3&&r<0.05)return 3;
+      if(r<0.16)return 2;
+      if(r<0.38)return 1;
+      return 0;
+    });
+    const enemyMax=kinds.map((_,j)=>boss?hp:Math.round(hp*hpMults[rarities[j]]));
     const enemySummons=boss?0:(s.wave>=2?(s.stage>=10?2:1):0);
     const previous=s.battle?.hp;
-    s.battle={enemies:kinds.map(()=>hp),kinds,max:hp,enemySummons,gatherTimer:boss?0.6:1.35,
+    s.battle={enemies:[...enemyMax],enemyMax,rarities,kinds,max:hp,enemySummons,gatherTimer:boss?0.6:1.35,
       hp:Object.fromEntries(s.team.map(id=>[id,previous?.[id]!==undefined?Math.min(previous[id],heroMax(s,id)):heroMax(s,id)])),
       heroTimers:Object.fromEntries(s.team.map((id,j)=>[id,.2+j*.24])),
       skillTimers:Object.fromEntries(s.team.map(id=>[id,carriedSkills?.[id]||s.battle?.skillTimers?.[id]||SpWorld.skills(id).map(()=>0)])),
@@ -278,8 +390,16 @@ const SpCore=(()=>{
   function dropEnemy(s,index,events){
     const b=s.battle,p=b.field.enemies[index],loot=createLoot(s,b.kinds[index]==='boss');
     s.gold+=loot.gold;
-    if(!loot.item&&!loot.ore&&!loot.essence&&!loot.keys)return;
-    b.drops.push({...loot,x:Math.max(20,Math.min(980,p.x)),y:p.y,age:0,key:Date.now()+'-'+Math.random()});
+    const hasMat=!!(loot.item||loot.ore||loot.essence);
+    const hasKey=(loot.keys||0)>0;
+    if(!hasMat&&!hasKey)return;
+    if(hasMat){
+      b.drops.push({...loot,keys:0,x:Math.max(20,Math.min(980,p.x)),y:p.y,age:0,key:Date.now()+'-'+Math.random()});
+    }
+    if(hasKey){
+      b.drops.push({item:null,ore:0,essence:0,keys:loot.keys,gold:0,time:loot.time,
+        x:Math.max(24,Math.min(976,p.x+(hasMat?14:0))),y:p.y,age:0,key:Date.now()+'-k-'+Math.random()});
+    }
     events.push({type:'drop',item:loot.item,keys:loot.keys||0});
   }
   function collectDrops(s,dt,events){
@@ -321,7 +441,7 @@ const SpCore=(()=>{
   function beginMarch(s){
     const b=s.battle,f=b.field;
     const starts=Object.fromEntries(s.team.map(id=>[id,{...f.heroes[id]}]));
-    const goals=Object.fromEntries(s.team.map(id=>[id,{x:140+SpField.heroHomeFor(s.team,id).x*.55,y:starts[id].y}]));
+    const goals=Object.fromEntries(s.team.map(id=>[id,{...(s.formation?.[id]||SpField.heroHomeFor(s.team,id))}]));
     const distance=420+Math.max(0,...s.team.map(id=>starts[id].x-goals[id].x));
     b.march={starts,goals,distance,covered:0,startOffset:s.worldOffset};
     s.phase='march';
@@ -476,7 +596,7 @@ const SpCore=(()=>{
         ? [aim,...available.filter(i=>i!==aim&&SpField.distance(areaCenter,f.enemies[i])<=(h.role==='Wojownik'?105:120))].slice(0,8)
         :[aim];
       const roleStat=h.role==='Mag'?stats.inteligencja:h.role==='Łucznik'?stats.zręczność:stats.siła;
-      const atkMult=1+(s.tech?.atk||0)*.08+(h.role==='Łucznik'?(s.tech?.archer||0)*.15:0);
+      const atkMult=1+(s.tech?.atk||0)*.08+(s.tech?.crit||0)*.10+(s.tech?.titan||0)*.10+(s.tech?.ascend||0)*.15+(h.role==='Łucznik'?(s.tech?.archer||0)*.15:0)+(h.role==='Mag'?(s.tech?.mage||0)*.15:0)+(h.role==='Wojownik'?(s.tech?.warrior||0)*.15:0);
       const damage=Math.round((12+s.levels[id]*3+stats.atak*.27+roleStat*.8)*(ability?.mult||1)*atkMult);
       let combo=false;
       for(const target of targets){
@@ -499,6 +619,12 @@ const SpCore=(()=>{
       if(ability){b.skillTimers[id][chosen]=ability.cooldown;s.mana[id]-=ability.mana;}
     }
     if(!enemies().length){
+      if((b.enemySummons||0)>0){
+        for(let si=0;si<b.enemySummons;si++){
+          events.push({type:'enemySummonDeath',summon:si,x:925-si*64,y:230+si*65});
+        }
+        b.enemySummons=0;
+      }
       awardXp(s,45+Math.round(s.stage*1.5)+s.wave*2+(s.wave===19?80:0),events);
       s.phase='loot';s.pending={ground:true};events.push({type:'loot'});return events;
     }
@@ -514,11 +640,12 @@ const SpCore=(()=>{
     }
     b.enemyHeal-=dt;
     if(b.enemyHeal<=0&&(b.enemySummons||0)>0){
-      const injured=enemies().filter(i=>b.enemies[i]<b.max).sort((a,d)=>b.enemies[a]-b.enemies[d]);
+      const injured=enemies().filter(i=>b.enemies[i]<(b.enemyMax?.[i]||b.max)).sort((a,d)=>b.enemies[a]-b.enemies[d]);
       for(let si=0;si<b.enemySummons;si++){
         const target=injured[si%Math.max(1,injured.length)];
         if(target===undefined)break;
-        const amount=Math.min(b.max-b.enemies[target],Math.round(b.max*(.07+Math.min(.14,s.stage*.002))));
+        const emax=b.enemyMax?.[target]||b.max;
+        const amount=Math.min(emax-b.enemies[target],Math.round(emax*(.07+Math.min(.14,s.stage*.002))));
         if(amount>0){
           b.enemies[target]+=amount;
           events.push({type:'enemySummonHeal',summon:si,target,amount});
@@ -581,7 +708,8 @@ const SpCore=(()=>{
       if(b.enemyTimers[source]<=0&&alive().length){
         const crowd=b.kinds.length>1?Math.sqrt(2.2/b.kinds.length):1;
         const earlyScale=.28+Math.min(.72,s.stage*.045);
-        const damage=Math.max(1,Math.round(((13+(s.stage+1)*1.4+s.wave*.32+(b.kinds[0]==='boss'?12:0))*crowd-stats.obrona*.1)*earlyScale));
+        const rDmg=b.kinds[source]==='boss'?1:([1,1.25,1.55,1.85][b.rarities?.[source]||0]||1);
+        const damage=Math.max(1,Math.round(((13+(s.stage+1)*1.4+s.wave*.32+(b.kinds[0]==='boss'?12:0))*crowd-stats.obrona*.1)*earlyScale*rDmg));
         b.hp[hero]=Math.max(0,b.hp[hero]-damage);
         f.heroFlinch[hero]=.18;
         f.heroes[hero].x=Math.max(24,f.heroes[hero].x-(b.kinds[source]==='boss'?6:1.2));
@@ -665,5 +793,5 @@ const SpCore=(()=>{
     s.inventory.push(item);bump(s,'loot');bump(s,'crafts');
     return item;
   }
-  return {WAVES,slotRules,summonRules,chestDefs,techDefs,buildingDefs,buildingCost,upgradeBuilding,villageIncomeTick,townHallCost,upgradeTownHall,techCost,techDurationSec,startTech,checkTechDone,recruitWithKey,migrate,equippedItems,heroGear,findItemOwner,equipHero,unequipHeroSlot,removeFromTeam,heroTotals,power,powerParts,accountLevel,totals,heroMax,manaMax,startWave,createLoot,tick,maxWave,retry,jumpWave,selectLocation,buySlot,recruit,buySummon,craft,openChest,claim,upgradeCost,upgrade};
+  return {WAVES,slotRules,summonRules,chestDefs,techDefs,techUnlocked,buildingDefs,buildingCost,upgradeBuilding,isBuildingBuilt,workersAt,ensureVillageWorkers,assignWorker,villageIncomeTick,featureUnlocks,isUnlocked,unlockText,townHallCost,upgradeTownHall,techCost,techDurationSec,startTech,checkTechDone,recruitWithKey,migrate,equippedItems,heroGear,findItemOwner,equipHero,unequipHeroSlot,removeFromTeam,heroTotals,power,powerParts,accountLevel,totals,heroAuraRarity,heroMax,manaMax,startWave,createLoot,tick,maxWave,retry,jumpWave,selectLocation,buySlot,recruit,buySummon,craft,openChest,claim,upgradeCost,upgrade};
 })();

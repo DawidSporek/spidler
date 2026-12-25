@@ -266,9 +266,9 @@ const SpArena = (() => {
       if (typeof SpTopHeroes !== 'undefined') {
         if (u.side === 'right') {
           ctx.translate(u.x, y); ctx.scale(-1, 1);
-          SpTopHeroes.drawHero(ctx, 0, 0, u.h, m.t + u.heroId, 'meadow', 0.94, u.pose > 0 ? 1 - u.pose : 0, u.moving, u.flinch > 0, 0, false, '');
+          SpTopHeroes.drawHero(ctx, 0, 0, u.h, m.t + u.heroId, 'meadow', 0.94, u.pose > 0 ? 1 - u.pose : 0, u.moving, u.flinch > 0, 0, false, '', u.h.rarity || 0);
         } else {
-          SpTopHeroes.drawHero(ctx, u.x, y, u.h, m.t + u.heroId, 'meadow', 0.94, u.pose > 0 ? 1 - u.pose : 0, u.moving, u.flinch > 0, 0, false, '');
+          SpTopHeroes.drawHero(ctx, u.x, y, u.h, m.t + u.heroId, 'meadow', 0.94, u.pose > 0 ? 1 - u.pose : 0, u.moving, u.flinch > 0, 0, false, '', u.h.rarity || 0);
         }
       }
       ctx.restore();

@@ -88,27 +88,37 @@ function nav(){
   const b=navBadges();
   $('nav').innerHTML=views.map(([name,icon],i)=>{
     if(name==='Mapa')return '';
-    return '<button class="nav-btn '+(name===current?'active':'')+'" data-view="'+i+'" title="'+name+'" aria-label="'+name+'">'+navIconSvg(name)+(b[name]?'<em class="nav-dot"></em>':'')+'</button>';
+    const open=SpCore.isUnlocked?SpCore.isUnlocked(s,name):true;
+    const tip=open?name:(name+' · 🔒 '+SpCore.unlockText(name));
+    return '<button class="nav-btn '+(name===current?'active':'')+(!open?' nav-locked':'')+'" data-view="'+i+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'">'+navIconSvg(name)+(!open?'<em class="nav-lock">🔒</em>':b[name]?'<em class="nav-dot"></em>':'')+'</button>';
   }).join('');
-  navBadgesKey=Object.entries(b).map(([k,v])=>k+(v?1:0)).join('|');
+  navBadgesKey=Object.entries(b).map(([k,v])=>k+(v?1:0)).join('|')+'|'+views.map(([n])=>SpCore.isUnlocked(s,n)?1:0).join('');
 }
 function go(name){
+  if(name!=='Wyprawa'&&name!=='ArenaFight'&&name!=='Koszary'&&SpCore.isUnlocked&&!SpCore.isUnlocked(s,name)){
+    toast('🔒 '+name+' odblokuje się na: '+SpCore.unlockText(name));
+    return;
+  }
   current=name;resetPending=false;if(name==='Mapa')mapRegion=SpWorld.regionOf(s.stage);
   const inVillage=name==='Wioska';
   const inArena=name==='ArenaFight';
-  const open=name!=='Wyprawa'&&!inVillage&&!inArena;
+  const inBarracks=name==='Koszary';
+  const open=name!=='Wyprawa'&&!inVillage&&!inArena&&!inBarracks;
   document.body.classList.toggle('view-open',open);
   document.body.classList.toggle('in-village',inVillage);
   document.body.classList.toggle('in-arena',inArena);
+  document.body.classList.toggle('in-barracks',inBarracks);
   $('view-shell').hidden=!open;$('view-backdrop').hidden=!open;
   $('view-shell').dataset.modal=name;
   if($('village-bar'))$('village-bar').hidden=!inVillage;
   if($('village-drawer'))$('village-drawer').hidden=!inVillage||!villagePlot;
   if($('arena-hud'))$('arena-hud').hidden=!inArena;
   if($('arena-result'))$('arena-result').hidden=!inArena||!arenaMatch?.done;
+  if($('barracks-screen'))$('barracks-screen').hidden=!inBarracks;
   if(!inVillage){villageHover=null;scene.style.cursor='';}
-  nav();$('page-title').textContent=inArena?'Arena PvP':name;
+  nav();$('page-title').textContent=inArena?'Arena PvP':inBarracks?'Koszary':name;
   if(inVillage){renderVillageBar();renderVillageDrawer();}
+  else if(inBarracks){renderBarracks();}
   else if(inArena){renderArenaHud();renderArenaResult();}
   else if(open){renderView();$('view-shell').scrollTop=0;}
   else renderTeam();
@@ -132,7 +142,7 @@ function renderHudQuests(){
 function hud(){
   $('gold').textContent=fmt(s.gold);$('gems').textContent=fmt(s.gems);$('power').textContent=fmt(SpCore.power(s));$('profile-name').textContent=s.name;
   $('account-name').textContent=s.name;$('account-level').textContent='Poziom wioski '+SpCore.accountLevel(s);
-  paintHeroPortrait($('player-avatar'),SP.heroes[s.team[0]]);
+  paintAvatar($('player-avatar'),s.avatar||('hero:'+(s.team[0]??0)));
   const loc=SpWorld.loc(s.stage);
   $('location-index').textContent='REGION '+(loc.region+1)+' / 20 · PODLOKACJA '+(loc.sub+1)+' / 20';
   $('location-name').textContent=loc.name;
@@ -155,6 +165,31 @@ function renderTeam(){
     const h=SP.heroes[id];return '<article class="hero-card">'+portraitHtml(id)+'<div class="hero-info"><b>'+h.name+'</b><small>'+h.sub+' · Lv.'+s.levels[id]+'</small><div class="hp-track"><i data-hp="'+id+'"></i></div><div class="mana-track"><i data-mana="'+id+'"></i></div><small class="mana-label" data-mana-label="'+id+'"></small></div></article>';
   }).join('')+Array.from({length:s.slots-s.team.length},()=>'<div class="locked-card">＋ Wolne miejsce</div>').join('');
   paintPortraits($('team-cards'));updateHp();
+}
+let lastTutKey='';
+function renderTutorial(){
+  const host=$('tutorial-bar');if(!host)return;
+  if(s.tutorialDone||current==='ArenaFight'){host.hidden=true;return;}
+  let step=s.tutorialStep||0;
+  if(step===1&&SpCore.isUnlocked(s,'Ekwipunek'))step=2;
+  if(step===3&&(s.unlocked||0)>=1)step=4;
+  if(step===4&&(s.unlocked||0)>=2)step=5;
+  s.tutorialStep=step;
+  const msgs=[
+    {txt:'Samouczek 1/5: Otwórz <b>Drużynę</b> i ustaw bohatera na zielonej mapie formacji!',btn:'Drużyna ↗',act:'tut-team'},
+    {txt:'Samouczek 2/5: Pokonaj przeciwników i osiągnij <b>Falę 4</b>, aby odblokować Ekwipunek!',btn:'',act:''},
+    {txt:'Samouczek 3/5: Odblokowano <b>Ekwipunek</b>! Otwórz go i załóż pierwszy przedmiot.',btn:'Ekwipunek ↗',act:'tut-equip'},
+    {txt:'Samouczek 4/5: Osiągnij <b>Lokację 2</b>, aby odblokować <b>Skrzynki</b> i <b>Mapę</b>!',btn:'',act:''},
+    {txt:'Samouczek 5/5: Osiągnij <b>Lokację 3</b>, aby odblokować swoją warowną <b>Wioskę</b>!',btn:'',act:''},
+    {txt:'🎉 Samouczek ukończony! Dalej odblokujesz Przywołańców, Arenę PvP i Ranking.',btn:'Super!',act:'tut-done'},
+  ];
+  const m=msgs[Math.min(msgs.length-1,step)];
+  const key=step+':'+m.txt;
+  if(key===lastTutKey&&!host.hidden)return;lastTutKey=key;
+  host.hidden=false;
+  host.innerHTML='<span class="tut-ico">🧭</span><span class="tut-txt">'+m.txt+'</span>'+
+    (m.btn?'<button class="tut-btn" data-act="'+m.act+'">'+m.btn+'</button>':'')+
+    '<button class="tut-skip" data-act="tut-done" title="Pomiń samouczek">✕</button>';
 }
 function updateHp(){document.querySelectorAll('[data-hp]').forEach(el=>{
   const id=Number(el.dataset.hp),hp=s.battle?.hp[id]??SpCore.heroMax(s,id);
@@ -202,9 +237,9 @@ function enemyPos(j,boss=false){
 }
 let viewHeight=420;
 const USE_TOP_HEROES=true;
-function drawScrollingScene(theme,offset){
+function drawScrollingScene(theme,offset,stage=s.stage){
   if(USE_TOP_HEROES&&typeof SpTopHeroes!=='undefined'){
-    SpTopHeroes.drawBackground(ctx,theme,offset,viewHeight);
+    SpTopHeroes.drawBackground(ctx,theme,offset,viewHeight,stage);
     return;
   }
   const first=Math.floor(offset/1000);
@@ -240,19 +275,26 @@ function draw(){
   $('world3d').hidden=!is3d;
   ctx.clearRect(0,0,1000,viewHeight);ctx.save();
   if(shake){const a=shake.life*8;ctx.translate(Math.sin(performance.now()*.09)*a-3,Math.cos(performance.now()*.1)*a-2);ctx.scale(1.015,1.015);}
-  if(!is3d)drawScrollingScene(theme,s.worldOffset||0);
+  if(!is3d)drawScrollingScene(theme,s.worldOffset||0,s.stage);
   if(!is3d&&s.phase==='march'&&s.wave===19&&s.stage+1<SpWorld.total&&b?.march){
     const next=SpWorld.loc(s.stage+1).theme;
     if(next!==theme){
       ctx.save();ctx.globalAlpha=Math.min(1,Math.max(0,(b.march.covered/b.march.distance-.15)/.85));
-      drawScrollingScene(next,s.worldOffset||0);ctx.restore();
+      drawScrollingScene(next,s.worldOffset||0,s.stage+1);ctx.restore();
     }
   }
   const t=performance.now()/1000;
   for(let i=0;i<16;i++){
-    const x=(i*83+t*9)%1000,y=(45+(i*47)%180)*viewHeight/420+Math.sin(t+i)*7;
-    ctx.fillStyle=topHeroes?(i%2?'rgba(255,250,180,0.6)':'rgba(255,255,255,0.45)'):(i%2?'#e7c68c88':'#c69cdb66');
-    ctx.beginPath();ctx.arc(x,y,topHeroes?1.9:1.4,0,Math.PI*2);ctx.fill();
+    const x=theme==='ice'?((i*83+t*14)%1000):((i*83+t*9)%1000);
+    const y=theme==='ice'?((i*47+t*26)%viewHeight):theme==='fire'?(viewHeight-((i*53+t*24)%viewHeight)):(45+(i*47)%180)*viewHeight/420+Math.sin(t+i)*7;
+    ctx.fillStyle=topHeroes?(
+      theme==='ice'?(i%2?'rgba(235,248,255,0.85)':'rgba(170,226,255,0.7)'):
+      theme==='fire'?(i%2?'rgba(255,168,62,0.85)':'rgba(255,96,42,0.75)'):
+      theme==='void'?(i%2?'rgba(205,140,255,0.72)':'rgba(140,105,235,0.58)'):
+      theme==='eclipse'?(i%2?'rgba(255,96,120,0.75)':'rgba(255,195,90,0.6)'):
+      (i%2?'rgba(255,250,180,0.65)':'rgba(255,255,255,0.48)')
+    ):(i%2?'#e7c68c88':'#c69cdb66');
+    ctx.beginPath();ctx.arc(x,y,topHeroes?(theme==='ice'?2.4:2.0):1.4,0,Math.PI*2);ctx.fill();
   }
   ctx.save();ctx.translate(0,topHeroes?viewHeight*262/420-319:viewHeight*319/420-319);
   const boss=s.wave===19;
@@ -294,7 +336,8 @@ function draw(){
       if(topHeroes){
         ctx.save();
         if(motion&&['spin','fury'].includes(motion.fx)&&pose>=.25){ctx.translate(x,y);ctx.scale(Math.cos((pose-.25)*Math.PI*4),1);ctx.translate(-x,-y);}
-        SpTopHeroes.drawHero(ctx,x,y,SP.heroes[id],t+j,theme,scale,pose,b?.field?.heroMoving[id]?1:0,flinch>0,pickup,!!(motion&&motion.skill),motion?.fx||'');
+        const hRar=SpCore.heroAuraRarity?SpCore.heroAuraRarity(s,id):(SP.heroes[id]?.rarity||0);
+        SpTopHeroes.drawHero(ctx,x,y,SP.heroes[id],t+j,theme,scale,pose,b?.field?.heroMoving[id]?1:0,flinch>0,pickup,!!(motion&&motion.skill),motion?.fx||'',hRar);
         ctx.restore();
         const hp=b?.hp[id]??SpCore.heroMax(s,id),ratio=hp/SpCore.heroMax(s,id);
         SpTopHeroes.drawHeroBars(ctx,x,y,ratio,s.mana[id]/SpCore.manaMax(s,id),stun);
@@ -326,8 +369,9 @@ function draw(){
       const flinch=Math.max(b.field?.enemyFlinch[j]||0,impact?impact.life/impact.duration*.35:0);
       if(topHeroes){
         const form=SpField.form(theme,j,kind);
-        SpTopHeroes.drawEnemy(ctx,p.x,p.y,boss,t+j,theme,p.scale,form,b.field?.enemyMoving[j]?1:0,kind,flinch,atkPose);
-        const maxHp=kind==='healer'?b.max*.65:b.max;
+        const eRar=boss?5:(b.rarities?.[j]||0);
+        SpTopHeroes.drawEnemy(ctx,p.x,p.y,boss,t+j,theme,p.scale,form,b.field?.enemyMoving[j]?1:0,kind,flinch,atkPose,s.stage,j,eRar);
+        const maxHp=b.enemyMax?.[j]||(kind==='healer'?b.max*.65:b.max);
         SpTopHeroes.drawEnemyBar(ctx,p.x,p.y-(boss?104*p.scale:58*p.scale),boss?64:22,Math.max(0,hp)/maxHp,kind==='healer');
         return;
       }
@@ -392,6 +436,24 @@ function draw(){
       ctx.strokeStyle='#16181f';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(z.x,z.y-24);ctx.stroke();
       ctx.strokeStyle='#6eff9e';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(z.x,z.y-24);ctx.stroke();
       ctx.restore();
+    }else if(e.type==='enemySummonDeath'){
+      ctx.save();
+      const a=Math.max(0,1-p);
+      // Expanding violet-emerald shockwave ring
+      ctx.globalAlpha=a;
+      ctx.strokeStyle='#c96bff';ctx.lineWidth=4.5*a+1;
+      ctx.beginPath();ctx.arc(e.x,e.y,12+p*44,0,Math.PI*2);ctx.stroke();
+      // Shrinking fading spirit core
+      ctx.fillStyle='#70ff9e';ctx.strokeStyle='#16181f';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(e.x,e.y,Math.max(1,16*(1-p)),0,Math.PI*2);ctx.fill();ctx.stroke();
+      // 6 scattering spirit sparks
+      for(let i=0;i<6;i++){
+        const ang=i*(Math.PI/3)+p*0.8,dist=10+p*48;
+        const sx=e.x+Math.cos(ang)*dist,sy=e.y+Math.sin(ang)*dist;
+        ctx.fillStyle=i%2===0?'#e08cff':'#70ff9e';
+        ctx.beginPath();ctx.arc(sx,sy,Math.max(0.8,5.5*(1-p)),0,Math.PI*2);ctx.fill();
+      }
+      ctx.restore();
     }else if(e.type==='waveHeal'){
       s.team.forEach(id=>{
         const hp=vHeroPos(id);
@@ -405,9 +467,22 @@ function draw(){
       const a=vEnemyPos(e.source,boss),z=vEnemyPos(e.target,boss);
       SpArt.beam(ctx,a.x,a.y-30,z.x,z.y-30,p,'#8cf1a8');
     }else if(e.type==='pickup'){
-      const color=e.item?SP.rarities[e.item.rarity].color:'#a7e8d1';
-      SpArt.glow(ctx,e.x,spreadY(e.y)-12-p*20,22*(1-p)+3,color+'aa');
-      SpArt.gem(ctx,e.x,spreadY(e.y)-12-p*28,5*(1-p),color);
+      if(e.keys>0){
+        const ky=spreadY(e.y)-12-p*20;
+        SpArt.glow(ctx,e.x,ky,26*(1-p)+5,'#ffd84dbb');
+        SpArt.gem(ctx,e.x,spreadY(e.y)-12-p*28,6*(1-p),'#ffd84d');
+        const label='+'+e.keys+' Klucz!';
+        if(topHeroes){
+          SpTopHeroes.drawDamageText(ctx,e.x,spreadY(e.y)-26-p*26,label,'#ffe36e');
+        }else{
+          ctx.font='bold 15px Georgia';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#21192b';
+          ctx.strokeText(label,e.x,spreadY(e.y)-26-p*26);ctx.fillStyle='#ffe36e';ctx.fillText(label,e.x,spreadY(e.y)-26-p*26);
+        }
+      }else{
+        const color=e.item?SP.rarities[e.item.rarity].color:'#a7e8d1';
+        SpArt.glow(ctx,e.x,spreadY(e.y)-12-p*20,22*(1-p)+3,color+'aa');
+        SpArt.gem(ctx,e.x,spreadY(e.y)-12-p*28,5*(1-p),color);
+      }
     }else if(e.type==='quake'){
       SpArt.spell(ctx,480,320,p,'rupture','#ff9d63',780,300);
     }
@@ -427,9 +502,9 @@ function draw(){
 function onEvents(events){
   updateSummonSlots();
   for(const e of events){
-    if(['attack','enemy','heal','enemyHeal','enemySummonHeal','waveHeal','quake','pickup','death'].includes(e.type)){
+    if(['attack','enemy','heal','enemyHeal','enemySummonHeal','enemySummonDeath','waveHeal','quake','pickup','death'].includes(e.type)){
       if(e.type==='enemy'&&effects.filter(x=>x.type==='enemy').length>=18)continue;
-      const duration=e.type==='waveHeal'?1.1:e.type==='death'?.85:e.type==='pickup'?.4:e.type==='quake'?1.3:e.type==='attack'&&e.skill?1.35:e.type==='attack'?.85:.55;
+      const duration=e.type==='waveHeal'?1.1:e.type==='enemySummonDeath'?.75:e.type==='death'?.85:e.type==='pickup'?(e.keys?1.05:.4):e.type==='quake'?1.3:e.type==='attack'&&e.skill?1.35:e.type==='attack'?.85:.55;
       effects.push({...e,life:duration,duration});
     }
     if(e.type==='loot')log('Fala pokonana. Zbieranie łupów.');
@@ -482,7 +557,7 @@ function frame(ts){
     saveTimer+=dt;rankTimer+=dt;
     if(saveTimer>3){saveTimer=0;save();}
     if(rankTimer>20){rankTimer=0;syncRank();}
-    hudTimer+=dt;if(hudTimer>.15){hudTimer=0;updateHp();renderHudQuests();updateNavBadges();if(current==='ArenaFight')renderArenaHud();if(current==='Wioska'){renderVillageBar();if(s.techResearch)updateTechTimers();}}
+    hudTimer+=dt;if(hudTimer>.15){hudTimer=0;updateHp();renderHudQuests();updateNavBadges();renderTutorial();if(current==='ArenaFight')renderArenaHud();if(current==='Wioska'){renderVillageBar();if(s.techResearch)updateTechTimers();}}
     draw();
   }catch(err){
     console.error(err);
@@ -537,24 +612,164 @@ function renderEquipment(){
   if(USE_TOP_HEROES&&typeof SpTopHeroes!=='undefined')SpTopHeroes.drawHero(c,105,274,heroObj,0,'ash',1.75,0,0,false,0);
   else SpArt.hero(c,105,287,heroObj,0,2.1);
 }
+function paintFormationMap(cv){
+  if(!cv)return;
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height;
+  const theme=typeof SpWorld!=='undefined'?SpWorld.loc(s.stage).theme:'ash';
+  const PAL={
+    ash:     {base:'#5eb040',hi:'#84d957',edge:'#2f6d2c',road:'#d9bf86',roadEdge:'#8f7141',bush:'#2c7834',bushHi:'#4eb54a',rock:'#84918c',rockHi:'#adb8b3',flower:['#ffe45e','#fff6d6','#ff8da1','#a8e6ff']},
+    ruin:    {base:'#5ba84c',hi:'#82d462',edge:'#316631',road:'#d6c292',roadEdge:'#8a764c',bush:'#32753b',bushHi:'#5ab052',rock:'#9ea398',rockHi:'#c4c9be',flower:['#ffea75','#fff','#c9b5ff','#94e8ff']},
+    ice:     {base:'#b4d9f2',hi:'#e4f4ff',edge:'#6f9ec2',road:'#dbeeff',roadEdge:'#7fa4c4',bush:'#3a7a94',bushHi:'#72b5cc',rock:'#8fb2cc',rockHi:'#c5e0f2',flower:['#ffffff','#9ee8ff','#c7e8ff','#ffd6ea']},
+    void:    {base:'#357d6c',hi:'#4fa88d',edge:'#1e4a47',road:'#a8a0c2',roadEdge:'#5c527a',bush:'#235252',bushHi:'#3c877c',rock:'#6d7087',rockHi:'#9ca0b8',flower:['#b68cff','#72f5c8','#ffd1f0','#99e8ff']},
+    fire:    {base:'#c9954d',hi:'#ebb96a',edge:'#855326',road:'#e8caa0',roadEdge:'#996b38',bush:'#5e7335',bushHi:'#889c46',rock:'#b06c48',rockHi:'#d9976f',flower:['#ffe066','#ff9955','#fff0b8','#ff6b4d']},
+    eclipse: {base:'#4e9649',hi:'#6ec25a',edge:'#29592f',road:'#cfb57c',roadEdge:'#7d6840',bush:'#286336',bushHi:'#499e50',rock:'#7a828c',rockHi:'#a8b0ba',flower:['#ffe46b','#fff2d1','#ff96a8','#8ce8ff']},
+  };
+  const p=PAL[theme]||PAL.ash;
+  const rng=(seed)=>{let n=seed>>>0;return()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};};
+  const r=rng((s.stage||0)*97+41);
+
+  // Rich meadow gradient with sunlit center & darker forest edges
+  const bg=c.createRadialGradient(W*0.42,H*0.48,40,W*0.48,H*0.5,W*0.64);
+  bg.addColorStop(0,p.hi);
+  bg.addColorStop(0.55,p.base);
+  bg.addColorStop(1,p.edge);
+  c.fillStyle=bg;c.fillRect(0,0,W,H);
+
+  // Subtle isometric diamond lawn pattern
+  c.save();
+  const tw=72,th=36;
+  for(let row=-1;row<Math.ceil(H/(th/2))+2;row++){
+    for(let col=-1;col<Math.ceil(W/tw)+2;col++){
+      const cx=col*tw+(row%2?tw/2:0),cy=row*(th/2);
+      c.beginPath();c.moveTo(cx,cy-th/2);c.lineTo(cx+tw/2,cy);c.lineTo(cx,cy+th/2);c.lineTo(cx-tw/2,cy);c.closePath();
+      c.fillStyle=(row+col)%2===0?'rgba(255,255,220,0.06)':'rgba(15,35,15,0.05)';
+      c.fill();
+    }
+  }
+  c.restore();
+
+  // Rolling sunlit grass patches
+  for(let i=0;i<10;i++){
+    c.fillStyle=i%2===0?'rgba(255,255,215,0.10)':'rgba(20,48,20,0.08)';
+    c.beginPath();c.ellipse(60+r()*(W-120),30+r()*(H-60),60+r()*65,20+r()*22,(r()-0.5)*0.3,0,Math.PI*2);c.fill();
+  }
+
+  // Winding dirt/sandstone battle road sweeping across the arena
+  const traceRoad=()=>{
+    c.beginPath();
+    c.moveTo(-20,H*0.54);
+    c.bezierCurveTo(W*0.24,H*0.36,W*0.44,H*0.72,W*0.66,H*0.50);
+    c.bezierCurveTo(W*0.80,H*0.36,W*0.92,H*0.56,W+20,H*0.48);
+  };
+  c.save();c.lineCap='round';
+  c.strokeStyle=p.roadEdge;c.globalAlpha=0.38;c.lineWidth=66;traceRoad();c.stroke();
+  c.globalAlpha=0.78;c.strokeStyle=p.road;c.lineWidth=52;traceRoad();c.stroke();
+  c.globalAlpha=0.45;c.strokeStyle='#fff4d6';c.lineWidth=20;c.setLineDash([14,22]);traceRoad();c.stroke();
+  c.setLineDash([]);c.restore();
+
+  // Scattered tiny pebbles along road & meadow
+  for(let i=0;i<36;i++){
+    c.fillStyle=i%2===0?'rgba(255,250,235,0.42)':'rgba(48,40,30,0.22)';
+    c.beginPath();c.ellipse(20+r()*(W-40),28+r()*(H-56),2+r()*2.5,1.5+r()*1.5,0,0,Math.PI*2);c.fill();
+  }
+
+  // Tactical zone overlays (backline, frontline, enemy ambush zone)
+  c.save();
+  // Backline (ranged/mages)
+  c.fillStyle='rgba(70, 175, 255, 0.10)';
+  c.fillRect(0,0,425,H);
+  // Frontline (tanks/warriors)
+  c.fillStyle='rgba(255, 212, 82, 0.11)';
+  c.fillRect(425,0,335,H);
+  // Enemy ambush edge
+  const eg=c.createLinearGradient(745,0,W,0);
+  eg.addColorStop(0,'rgba(220,50,60,0)');
+  eg.addColorStop(1,'rgba(220,50,60,0.28)');
+  c.fillStyle=eg;c.fillRect(745,0,W-745,H);
+
+  // Clean dashed zone dividers
+  c.strokeStyle='rgba(255,255,240,0.48)';c.lineWidth=2;c.setLineDash([7,7]);
+  c.beginPath();c.moveTo(425,18);c.lineTo(425,H-18);c.stroke();
+  c.strokeStyle='rgba(255,110,110,0.68)';
+  c.beginPath();c.moveTo(760,18);c.lineTo(760,H-18);c.stroke();
+  c.setLineDash([]);
+
+  // Zone watermarks
+  c.font='900 12px "Trebuchet MS","Segoe UI",system-ui,sans-serif';
+  c.textAlign='left';c.fillStyle='rgba(255,255,255,0.68)';
+  c.fillText('TYŁ · MAG / ŁUCZNIK',18,24);
+  c.fillStyle='rgba(255,235,148,0.82)';
+  c.fillText('PRZÓD · WOJOWNIK',440,24);
+
+  // Directional enemy ambush chevrons pointing left toward heroes
+  c.textAlign='center';c.fillStyle='rgba(255,220,220,0.92)';
+  c.fillText('WRÓG',832,24);
+  c.strokeStyle='rgba(255,210,210,0.72)';c.lineWidth=3.5;c.lineCap='round';c.lineJoin='round';
+  for(const cy of [74,116,158]){
+    c.beginPath();c.moveTo(852,cy-10);c.lineTo(838,cy);c.lineTo(852,cy+10);c.stroke();
+    c.beginPath();c.moveTo(832,cy-10);c.lineTo(818,cy);c.lineTo(832,cy+10);c.stroke();
+  }
+  c.restore();
+
+  // Cel-shaded grass tufts across the meadow
+  c.save();c.strokeStyle='rgba(24,62,22,0.52)';c.lineWidth=2;c.lineCap='round';
+  for(let i=0;i<32;i++){
+    const gx=24+r()*(W-190),gy=34+r()*(H-68);
+    c.beginPath();
+    c.moveTo(gx,gy);c.lineTo(gx-4,gy-7);
+    c.moveTo(gx,gy);c.lineTo(gx+1,gy-9);
+    c.moveTo(gx,gy);c.lineTo(gx+5,gy-6);
+    c.stroke();
+  }
+  c.restore();
+
+  // Tiny wildflowers & smooth mossy stones
+  for(let i=0;i<24;i++){
+    const fx=28+r()*(W-180),fy=32+r()*(H-64);
+    c.fillStyle=p.flower[i%p.flower.length];
+    c.beginPath();c.arc(fx,fy,2.6,0,Math.PI*2);c.fill();
+  }
+  for(const [rx,ry,rad] of [[155,44,12],[370,180,14],[650,42,13],[725,176,12],[870,96,17],[865,172,15]]){
+    c.fillStyle='rgba(12,24,12,0.28)';c.beginPath();c.ellipse(rx+3,ry+4,rad*1.1,rad*0.55,0,0,Math.PI*2);c.fill();
+    c.fillStyle=p.rock;c.strokeStyle='#16181f';c.lineWidth=1.8;
+    c.beginPath();c.ellipse(rx,ry,rad,rad*0.65,0,0,Math.PI*2);c.fill();c.stroke();
+    c.fillStyle=p.rockHi;c.beginPath();c.ellipse(rx-rad*0.25,ry-rad*0.18,rad*0.48,rad*0.26,-0.2,0,Math.PI*2);c.fill();
+  }
+
+  // Framing cartoon bushes & pine canopies along very top & bottom edges
+  const drawBush=(bx,by,rad)=>{
+    c.fillStyle='rgba(12,26,12,0.28)';c.beginPath();c.ellipse(bx+2,by+4,rad*1.2,rad*0.65,0,0,Math.PI*2);c.fill();
+    c.fillStyle=p.bush;c.strokeStyle='#16181f';c.lineWidth=2;
+    c.beginPath();c.arc(bx-rad*0.45,by,rad*0.65,0,Math.PI*2);c.arc(bx+rad*0.45,by,rad*0.6,0,Math.PI*2);c.arc(bx,by-rad*0.25,rad*0.78,0,Math.PI*2);c.fill();c.stroke();
+    c.fillStyle=p.bushHi;c.beginPath();c.arc(bx-rad*0.18,by-rad*0.35,rad*0.42,0,Math.PI*2);c.fill();
+  };
+  for(const [bx,by,rad] of [[42,4,18],[245,2,15],[535,3,17],[710,4,16],[882,10,19],[55,H-2,17],[215,H-3,19],[480,H-2,16],[680,H-3,18],[885,H-6,17]]){
+    drawBush(bx,by,rad);
+  }
+}
 function renderParty(){
   if(!s.team.includes(formationHero))formationHero=s.team[0];
   const next=SpCore.slotRules[s.slots-3];
   $('view').innerHTML='<div class="party-head"><div><h2>Drużyna · '+s.team.length+' / '+s.slots+'</h2></div>'+
     '<div class="party-slot-bar">'+(next?'<span>Kolejne miejsce: lok. '+next.stage+' · '+fmt(next.cost)+' ◈</span><button class="primary" data-act="slot-buy" '+(s.unlocked+1<next.stage||s.gold<next.cost?'disabled':'')+'>Kup miejsce</button>':'<span class="muted">Wszystkie miejsca odblokowane</span>')+'</div></div>'+
     '<div class="formation-box">'+
-      '<div class="formation-meta"><b>Ustawienie na polu</b><small>Kliknij bohatera, a potem miejsce na łące (lub przeciągnij), aby zmienić jego pozycję.</small></div>'+
-      '<div class="formation-field" id="formation-field">'+s.team.map(id=>{
-        const p=s.formation?.[id]||s.battle?.field?.heroes?.[id]||SpField.heroHomeFor(s.team,id);
+      '<div class="formation-meta"><div><b>Ustawienie startowe na polu</b><small>Przeciągnij bohatera na wybrane miejsce (albo kliknij). Pozycja działa od początku/końca etapu.</small></div>'+
+      '<div class="formation-legend"><span>🏹 Tył: dystans</span><span>🛡 Przód: tanki</span><span class="enemy-dir">⚔ Wróg z prawej →</span></div></div>'+
+      '<div class="formation-field" id="formation-field"><canvas id="formation-bg" class="formation-bg" width="900" height="220" aria-hidden="true"></canvas>'+s.team.map(id=>{
+        const p=s.formation?.[id]||SpField.heroHomeFor(s.team,id);
+        const rar=SpCore.heroAuraRarity?SpCore.heroAuraRarity(s,id):(SP.heroes[id]?.rarity||0);
+        const rCol=(SP.rarities[rar]||SP.rarities[0]).color;
         const left=Math.max(4,Math.min(92,(p.x-30)/420*100));
         const top=Math.max(8,Math.min(90,(p.y-268)/86*100));
-        return '<button type="button" class="form-pin '+(id===formationHero?'selected':'')+'" data-act="pick-form" data-id="'+id+'" style="left:'+left+'%;top:'+top+'%" title="'+SP.heroes[id].name+'">'+portraitHtml(id)+'<span>'+SP.heroes[id].name+'</span></button>';
+        return '<button type="button" class="form-pin '+(id===formationHero?'selected':'')+'" data-act="pick-form" data-id="'+id+'" data-tier="'+rar+'" style="left:'+left+'%;top:'+top+'%;--rarity:'+rCol+'" title="'+SP.heroes[id].name+'">'+portraitHtml(id)+'<span>'+SP.heroes[id].name+'</span></button>';
       }).join('')+'</div>'+
     '</div>'+
     '<div class="party-grid">'+SP.heroes.map((h,id)=>{
       const owned=s.roster.includes(id),inTeam=s.team.includes(id),level=s.levels[id],cost=SpCore.upgradeCost(s,id);
-      return '<article class="party-card '+(inTeam?'in-team':'')+' '+(!owned?'locked':'')+'">'+
-        '<div class="party-card-top">'+portraitHtml(id)+'<div class="party-meta"><b>'+h.name+'<span>Lv.'+level+'</span></b><small>'+h.sub+'</small>'+
+      const rar=SpCore.heroAuraRarity?SpCore.heroAuraRarity(s,id):(h.rarity||0);
+      const rObj=SP.rarities[rar]||SP.rarities[0];
+      return '<article class="party-card '+(inTeam?'in-team':'')+' '+(!owned?'locked':'')+'" data-tier="'+rar+'" style="--rarity:'+rObj.color+'">'+
+        '<div class="party-card-top">'+portraitHtml(id)+'<div class="party-meta"><b>'+h.name+'<span>Lv.'+level+'</span></b><div class="party-tags"><em class="party-rarity">'+rObj.label+'</em>'+(inTeam?'<i class="party-in-badge">Na polu</i>':'')+'</div><small>'+h.sub+'</small>'+
         (owned?'<small style="color:#ffd870">Awans tylko za złoto</small>':'<small>Zablokowany</small>')+'</div></div>'+
         '<div class="party-skills">'+SpWorld.skills(id).map((a,j)=>
           '<div class="party-skill '+(level<a.level?'locked':'')+'" title="'+esc(a.name+' · Lv.'+a.level+' · '+(a.targets>1?'AoE':'1 cel')+' · '+a.mana+' many · CD '+a.cooldown+' s')+'">'+
@@ -565,7 +780,7 @@ function renderParty(){
             '<button data-act="add" data-id="'+id+'" '+(s.team.length>=s.slots?'disabled':'')+'>Wystaw</button>')+
           '<button class="primary" data-act="level" data-id="'+id+'" '+(s.gold<cost?'disabled':'')+'>Awans '+cost+'◈</button>':
           '<button class="full primary" data-act="go-barracks" data-id="'+id+'">Koszary ↗ (🗝 1)</button>')+'</div></article>';
-    }).join('')+'</div>';paintPortraits($('view'));
+    }).join('')+'</div>';paintPortraits($('view'));paintFormationMap($('formation-bg'));
 }
 function renderSummons(){
   $('view').innerHTML=intro('Przywołańce','Odblokuj duchy i umieść je na polu walki. W czasie starcia automatycznie leczą rannych.')+
@@ -695,6 +910,33 @@ function bindWorldMapEvents(){
   const end=()=>{wmapState.drag=null;vp.classList.remove('dragging');};
   vp.addEventListener('pointerup',end);
   vp.addEventListener('pointercancel',end);
+  // 2-finger pinch-zoom on mobile for the World Map
+  let pinchDist=0;
+  vp.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      wmapState.drag=null;
+      const [a,b]=e.touches;
+      pinchDist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    }
+  },{passive:true});
+  vp.addEventListener('touchmove',e=>{
+    if(e.touches.length===2){
+      e.preventDefault();
+      const [a,b]=e.touches;
+      const d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+      if(pinchDist>0&&d>0){
+        const rect=vp.getBoundingClientRect();
+        const mx=(a.clientX+b.clientX)/2-rect.left;
+        const my=(a.clientY+b.clientY)/2-rect.top;
+        const old=wmapState.scale,next=Math.max(0.18,Math.min(1.85,old*(d/pinchDist)));
+        const wx=(mx-wmapState.x)/old,wy=(my-wmapState.y)/old;
+        wmapState.scale=next;wmapState.x=mx-wx*next;wmapState.y=my-wy*next;
+        applyWorldMapTransform();
+      }
+      pinchDist=d;
+    }
+  },{passive:false});
+  vp.addEventListener('touchend',e=>{if(e.touches.length<2)pinchDist=0;},{passive:true});
 }
 function renderMap(){
   const unlockedRegion=Math.min(9,SpWorld.regionOf(s.unlocked));
@@ -750,12 +992,75 @@ function renderQuests(){
         '<button class="primary" data-act="claim" data-id="'+q.key+'" '+(!ready?'disabled':'')+'>Odbierz nagrodę</button></article>';
     }).join('')+'</div>';
 }
+const AVATAR_EMBLEMS=[
+  {id:'emblem:crown',label:'Korona',bg1:'#6e4914',bg2:'#261706',accent:'#ffe059'},
+  {id:'emblem:dragon',label:'Smok',bg1:'#6e1a24',bg2:'#26080d',accent:'#ff6b57'},
+  {id:'emblem:wolf',label:'Wilk',bg1:'#1d3e66',bg2:'#0b192e',accent:'#75d6ff'},
+  {id:'emblem:star',label:'Gwiazda',bg1:'#4c236e',bg2:'#180a26',accent:'#df85ff'}
+];
+const avatarChoices=()=>[...SP.heroes.map((h,i)=>({id:'hero:'+i,label:h.name})),...AVATAR_EMBLEMS];
+function paintAvatar(canvas,avatarId){
+  if(!canvas)return;
+  if(typeof avatarId==='string'&&avatarId.startsWith('emblem:')){
+    const em=AVATAR_EMBLEMS.find(e=>e.id===avatarId)||AVATAR_EMBLEMS[0];
+    const c=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    c.clearRect(0,0,w,h);
+    const bg=c.createRadialGradient(w*0.5,h*0.42,w*0.08,w*0.5,h*0.5,w*0.7);
+    bg.addColorStop(0,em.bg1);bg.addColorStop(1,em.bg2);
+    c.fillStyle=bg;c.fillRect(0,0,w,h);
+    c.save();c.translate(w*0.5,h*0.52);c.scale(w/80,h/80);
+    c.strokeStyle='#16181f';c.lineWidth=4;c.lineJoin='round';c.lineCap='round';
+    if(avatarId==='emblem:crown'){
+      c.fillStyle='#ffd84d';
+      c.beginPath();c.moveTo(-22,12);c.lineTo(-24,-10);c.lineTo(-10,-1);c.lineTo(0,-18);c.lineTo(10,-1);c.lineTo(24,-10);c.lineTo(22,12);c.closePath();
+      c.fill();c.stroke();
+      c.fillStyle='#ff5464';c.beginPath();c.arc(0,4,4.2,0,Math.PI*2);c.fill();c.stroke();
+      c.fillStyle='#68e8ff';c.beginPath();c.arc(-13,5,2.8,0,Math.PI*2);c.arc(13,5,2.8,0,Math.PI*2);c.fill();
+      c.fillStyle='#fff4b8';c.fillRect(-18,12,36,5);c.strokeRect(-18,12,36,5);
+    }else if(avatarId==='emblem:dragon'){
+      c.fillStyle='#ff5f4c';
+      c.beginPath();c.moveTo(-20,-16);c.lineTo(-8,-6);c.lineTo(0,-18);c.lineTo(8,-6);c.lineTo(20,-16);c.lineTo(16,8);c.lineTo(0,22);c.lineTo(-16,8);c.closePath();
+      c.fill();c.stroke();
+      c.fillStyle='#ffe866';
+      c.beginPath();c.moveTo(-11,0);c.lineTo(-3,3);c.lineTo(-9,8);c.closePath();c.fill();
+      c.beginPath();c.moveTo(11,0);c.lineTo(3,3);c.lineTo(9,8);c.closePath();c.fill();
+    }else if(avatarId==='emblem:wolf'){
+      c.fillStyle='#9ad6f7';
+      c.beginPath();c.moveTo(-18,-20);c.lineTo(-6,-6);c.lineTo(6,-6);c.lineTo(18,-20);c.lineTo(20,6);c.lineTo(0,22);c.lineTo(-20,6);c.closePath();
+      c.fill();c.stroke();
+      c.fillStyle='#16181f';c.beginPath();c.arc(-7,2,3,0,Math.PI*2);c.arc(7,2,3,0,Math.PI*2);c.fill();
+      c.fillStyle='#3b526b';c.beginPath();c.moveTo(-5,12);c.lineTo(5,12);c.lineTo(0,17);c.closePath();c.fill();
+    }else{
+      c.fillStyle='#e48cff';
+      c.beginPath();
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4-Math.PI/2,rr=i%2===0?24:9;
+        if(i===0)c.moveTo(Math.cos(a)*rr,Math.sin(a)*rr-2);
+        else c.lineTo(Math.cos(a)*rr,Math.sin(a)*rr-2);
+      }
+      c.closePath();c.fill();c.stroke();
+      c.fillStyle='#fff6ff';c.beginPath();c.arc(0,-2,5.5,0,Math.PI*2);c.fill();
+    }
+    c.restore();
+    return;
+  }
+  const hid=typeof avatarId==='string'&&avatarId.startsWith('hero:')?Number(avatarId.slice(5)):Number(avatarId);
+  paintHeroPortrait(canvas,SP.heroes[hid]||SP.heroes[0]);
+}
+function paintAvatars(root){
+  if(!root)return;
+  root.querySelectorAll('canvas[data-avatar]').forEach(cv=>paintAvatar(cv,cv.dataset.avatar));
+}
 let resetPending=false;
 function renderSettings(){
   const cp=SpCore.powerParts(s);
+  const curAv=s.avatar||('hero:'+(s.team[0]??0));
   $('view').innerHTML=intro('Ustawienia','Ustawienia profilu i narzędzia deweloperskie.')+
     '<div class="info-box"><h3>Profil gracza</h3>'+
     '<div class="profile-edit"><label for="name-input">Nazwa gracza</label><div class="profile-edit-row"><input id="name-input" maxlength="24" value="'+esc(s.name)+'"><button class="primary" data-act="rename">Zapisz nazwę</button></div></div>'+
+    '<div class="avatar-picker"><label>Awatar profilu</label><div class="avatar-picker-grid">'+avatarChoices().map(av=>
+      '<button type="button" class="avatar-opt '+(curAv===av.id?'active':'')+'" data-act="pick-avatar" data-id="'+av.id+'" title="'+esc(av.label)+'"><canvas width="80" height="80" data-avatar="'+av.id+'"></canvas><small>'+esc(av.label)+'</small></button>'
+    ).join('')+'</div></div>'+
     '<div class="stat-line"><span>Poziom konta</span><b>'+SpCore.accountLevel(s)+'</b></div>'+
     '<div class="stat-line"><span>CP · Ekwipunek</span><b>'+fmt(cp.equipment)+'</b></div>'+
     '<div class="stat-line"><span>CP · Bohaterowie na polu</span><b>'+fmt(cp.heroes)+'</b></div>'+
@@ -765,6 +1070,7 @@ function renderSettings(){
     '<p class="view-intro">Reset usuwa postęp, bohaterów, przedmioty i materiały z tego zapisu.</p>'+
     (resetPending?'<p>Potwierdź rozpoczęcie od zera.</p><div class="controls"><button class="danger" data-act="reset-confirm">Tak, zresetuj konto</button><button data-act="reset-cancel">Anuluj</button></div>':
       '<button class="danger" data-act="reset-request">Resetuj konto</button>')+'</div>';
+  paintAvatars($('view'));
 }
 function resetAccount(){
   const {id,name}=s;s=SpCore.migrate(newGame());s.id=id;s.name=name;SpCore.startWave(s);
@@ -782,7 +1088,7 @@ async function syncRank(force=false){
       await SpCloud.syncPlayer(s,force);
       const rows=await SpCloud.fetchLeaderboard();
       if(rows&&rows.length){
-        rankData=rows.map(r=>({id:r.isMe?s.id:r.id,name:r.name,power:r.power,stage:(r.stage||0)+1,townHall:r.townHall,rating:r.arenaRating}));
+        rankData=rows.map(r=>({id:r.isMe?s.id:r.id,name:r.name,power:r.power,stage:(r.stage||0)+1,townHall:r.townHall,rating:r.arenaRating,avatar:r.isMe?(s.avatar||('hero:'+(s.team[0]??0))):(r.avatar||('hero:'+(r.team?.[0]??0)))}));
         if(current==='Ranking')renderRank();
       }
     }catch(e){}finally{rankLoading=false;if(rankQueued){rankQueued=false;syncRank();}}
@@ -813,7 +1119,8 @@ function trophySvg(place){
   '</svg>';
 }
 function renderRank(){
-  const list=rankData||[{id:s.id,name:s.name,power:SpCore.power(s),stage:s.unlocked+1}];
+  const myAv=s.avatar||('hero:'+(s.team[0]??0));
+  const list=rankData||[{id:s.id,name:s.name,power:SpCore.power(s),stage:s.unlocked+1,avatar:myAv}];
   $('view').innerHTML=
     '<div class="rank-head"><div><h2>Ranking mocy</h2><p class="view-intro">Gracze sortowani według łącznej mocy bojowej drużyny i ekwipunku.</p></div>'+
       '<button class="primary" data-act="refresh-rank">↻ Odśwież</button></div>'+
@@ -821,12 +1128,15 @@ function renderRank(){
       const isMe=r.id===s.id;
       const tier=i===0?'first':i===1?'second':i===2?'third':'';
       const badge=i<3?'<span class="rank-trophy">'+trophySvg(i)+'</span>':'<span class="rank-num">#'+(i+1)+'</span>';
+      const av=isMe?myAv:(r.avatar||('hero:'+(i%SP.heroes.length)));
       return '<div class="rank-card '+tier+(isMe?' me':'')+'">'+
         badge+
+        '<span class="rank-avatar"><canvas width="80" height="80" data-avatar="'+esc(av)+'"></canvas></span>'+
         '<div class="rank-info"><b>'+esc(r.name)+(isMe?' <em class="rank-me">Ty</em>':'')+(i===0?' <em class="rank-crown">MISTRZ</em>':'')+'</b><small>Lokacja '+r.stage+' · Miejsce #'+(i+1)+'</small></div>'+
         '<div class="rank-power">✦ '+fmt(r.power)+'</div></div>';
     }).join('')+'</div>'+
     (location.protocol==='file:'?'<p class="view-intro">Ranking wielu graczy działa po uruchomieniu server.js.</p>':'');
+  paintAvatars($('view'));
 }
 function fmtDur(ms){
   const sec=Math.max(0,Math.ceil(ms/1000));
@@ -847,10 +1157,31 @@ function renderVillageBar(){
     '<div class="vb-res"><span>◈ '+fmt(s.gold)+'</span><span>⛏ '+fmt(s.ore||0)+'</span><span>🗝 '+(s.heroKeys||0)+' boh.</span></div>'+
     '<button class="vb-back" data-act="go-expedition">← Wyprawa</button>';
 }
+function buildingNameOf(key){
+  if(key==='ratusz')return 'Ratusz';
+  if(key==='tech')return 'Ośrodek';
+  if(key==='koszary')return 'Koszary';
+  return SpCore.buildingDefs.find(b=>b.key===key)?.name||key;
+}
+function renderWorkersSection(key){
+  if(typeof SpCore.isBuildingBuilt!=='function'||!SpCore.isBuildingBuilt(s,key))return '';
+  const here=SpCore.workersAt(s,key);
+  const others=(s.roster||[]).filter(id=>!here.includes(id));
+  const bonusPct=here.length*25;
+  return '<div class="vd-workers">'+
+    '<div class="vd-workers-head"><b>👷 Pracownicy budynku ('+here.length+')</b>'+(bonusPct?'<small>+'+bonusPct+'% wydajności</small>':'<small>Przydziel bohatera</small>')+'</div>'+
+    (here.length?'<div class="vd-worker-list">'+here.map(hid=>'<span class="vd-worker-chip">'+portraitHtml(hid)+'<b>'+esc(SP.heroes[hid]?.name||('Bohater '+hid))+'</b></span>').join('')+'</div>':'<p class="vd-empty-w">Brak przydzielonych bohaterów.</p>')+
+    (others.length?'<div class="vd-assign-row">'+others.map(hid=>'<button type="button" class="vd-assign-btn" data-act="assign-worker" data-id="'+hid+':'+key+'">+ '+esc(SP.heroes[hid]?.name||('#'+hid))+' <small>('+esc(buildingNameOf(s.villageWorkers?.[hid]||'ratusz'))+')</small></button>').join('')+'</div>':'')+
+  '</div>';
+}
+let selectedTech='atk',techTreeScrolled=false;
 function renderVillageDrawer(){
   const host=$('village-drawer');if(!host)return;
-  if(current!=='Wioska'||!villagePlot){host.hidden=true;return;}
+  if(current!=='Wioska'||!villagePlot){host.hidden=true;host.classList.remove('is-tech');techTreeScrolled=false;return;}
   host.hidden=false;
+  const prevScroll=$('tech-tree-scroll')?.scrollTop;
+  host.classList.toggle('is-tech',villagePlot==='tech');
+  if(villagePlot!=='tech')techTreeScrolled=false;
   let body='';
   if(villagePlot==='ratusz'){
     const thCost=SpCore.townHallCost(s);
@@ -860,19 +1191,44 @@ function renderVillageDrawer(){
       '<div class="vd-stats"><span>Złoto: <b>'+fmt(s.gold)+' / '+fmt(thCost.gold)+' ◈</b></span><span>Ruda: <b>'+fmt(s.ore||0)+' / '+fmt(thCost.ore)+' ⛏</b></span></div>'+
       '<button class="primary" data-act="upgrade-th" '+(!canTh?'disabled':'')+'>Rozbuduj Ratusz → Lv.'+((s.townHall||1)+1)+'</button>';
   }else if(villagePlot==='tech'){
-    body='<div class="vd-head"><h3>⚗ Ośrodek Technologii</h3><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
-      '<div class="vd-grid">'+SpCore.techDefs.map(t=>{
-        const lv=s.tech?.[t.key]||0,maxLv=(s.townHall||1)*2,cost=SpCore.techCost(s,t.key);
-        const researching=s.techResearch&&s.techResearch.key===t.key;
-        const busy=!!s.techResearch;
-        const dur=SpCore.techDurationSec(s,t.key)*1000;
-        return '<div class="vp-tech '+(researching?'active':'')+'">'+
-          '<div class="vp-tech-top"><span>'+t.icon+'</span><div><b>'+t.name+' · Lv.'+lv+'/'+maxLv+'</b><small>'+t.desc+'</small></div></div>'+
-          (researching?'<div class="vp-timer">Badanie: <b data-tech-timer>'+fmtDur(s.techResearch.endsAt-Date.now())+'</b></div>':
-            '<button class="primary" data-act="start-tech" data-id="'+t.key+'" '+(busy||lv>=maxLv||s.gold<cost?'disabled':'')+'>'+
-            (lv>=maxLv?'Maks. poz. ratusza':'Badaj · '+cost+'◈ · '+fmtDur(dur))+'</button>')+
-          '</div>';
-      }).join('')+'</div>';
+    if(!SpCore.techDefs.some(t=>t.key===selectedTech))selectedTech=SpCore.techDefs[0].key;
+    const maxLv=(s.townHall||1)*2;
+    const lines=SpCore.techDefs.flatMap(t=>(t.req||[]).map(rk=>{
+      const p=SpCore.techDefs.find(x=>x.key===rk);if(!p)return '';
+      const x1=p.x*5,y1=p.y,x2=t.x*5,y2=t.y,mid=(y1+y2)/2;
+      const lit=(s.tech?.[rk]||0)>=1;
+      return '<path d="M '+x1+' '+y1+' C '+x1+' '+mid+', '+x2+' '+mid+', '+x2+' '+y2+'" class="tech-link '+(lit?'lit':'')+'"/>';
+    })).join('');
+    const nodes=SpCore.techDefs.map(t=>{
+      const lv=s.tech?.[t.key]||0;
+      const unlocked=SpCore.techUnlocked?SpCore.techUnlocked(s,t.key):true;
+      const researching=s.techResearch&&s.techResearch.key===t.key;
+      const cls=['tech-node',t.key===selectedTech?'selected':'',!unlocked?'locked':'',lv>=maxLv?'done':'',researching?'researching':''].filter(Boolean).join(' ');
+      return '<button type="button" class="'+cls+'" data-act="select-tech" data-id="'+t.key+'" style="left:'+t.x+'%;top:'+t.y+'px" title="'+esc(t.name)+'">'+
+        '<span class="tn-ico">'+t.icon+'</span>'+
+        '<small class="tn-lv">'+(unlocked?lv+'/'+maxLv:'🔒')+'</small>'+
+      '</button>';
+    }).join('');
+    const sel=SpCore.techDefs.find(t=>t.key===selectedTech)||SpCore.techDefs[0];
+    const selLv=s.tech?.[sel.key]||0,selCost=SpCore.techCost(s,sel.key);
+    const selUnlocked=SpCore.techUnlocked?SpCore.techUnlocked(s,sel.key):true;
+    const selResearching=s.techResearch&&s.techResearch.key===sel.key;
+    const busy=!!s.techResearch;
+    const dur=SpCore.techDurationSec(s,sel.key)*1000;
+    const reqNames=(sel.req||[]).filter(rk=>(s.tech?.[rk]||0)<1).map(rk=>SpCore.techDefs.find(x=>x.key===rk)?.name||rk);
+    body='<div class="vd-head"><h3>⚗ Drzewko Technologii <small class="tech-hint">↑ przewijaj w górę</small></h3><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
+      '<div class="tech-tree-scroll" id="tech-tree-scroll"><div class="tech-tree-canvas">'+
+        '<svg class="tech-tree-svg" viewBox="0 0 500 540" preserveAspectRatio="none">'+lines+'</svg>'+
+        nodes+
+      '</div></div>'+
+      '<div class="tech-detail">'+
+        '<div class="td-ico">'+sel.icon+'</div>'+
+        '<div class="td-body"><b>'+esc(sel.name)+' <span>Lv.'+selLv+'/'+maxLv+'</span></b><small>'+esc(sel.desc)+'</small>'+
+        (!selUnlocked?'<em class="td-req">🔒 Wymaga: '+esc(reqNames.join(', '))+' (Lv.1)</em>':'')+'</div>'+
+        '<div class="td-act">'+(selResearching?'<div class="vp-timer">Badanie:<br><b data-tech-timer>'+fmtDur(s.techResearch.endsAt-Date.now())+'</b></div>':
+          '<button class="primary" data-act="start-tech" data-id="'+sel.key+'" '+(!selUnlocked||busy||selLv>=maxLv||s.gold<selCost?'disabled':'')+'>'+
+          (!selUnlocked?'Zablokowane':selLv>=maxLv?'Maks. poz.':'Badaj · '+selCost+'◈ · '+fmtDur(dur))+'</button>')+'</div>'+
+      '</div>';
   }else if(villagePlot==='koszary'){
     const locked=SP.heroes.map((h,id)=>({h,id})).filter(({id})=>!s.roster.includes(id));
     body='<div class="vd-head"><h3>⚔ Koszary · 🗝 '+(s.heroKeys||0)+'</h3><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
@@ -885,45 +1241,145 @@ function renderVillageDrawer(){
     const def=SpCore.buildingDefs.find(b=>b.key===villagePlot);
     if(def){
       const lv=s.buildings?.[def.key]||0;
+      const reqTh=def.reqTh||1;
+      const thLocked=(s.townHall||1)<reqTh&&lv<=0;
       const maxLv=(s.townHall||1)*def.maxPerTh;
       const c=SpCore.buildingCost(s,def.key);
-      const can=lv<maxLv&&s.gold>=c.gold&&(s.ore||0)>=c.ore;
+      const can=!thLocked&&lv<maxLv&&s.gold>=c.gold&&(s.ore||0)>=c.ore;
       body='<div class="vd-head"><h3>'+def.icon+' '+def.name+' · Lv.'+lv+'/'+maxLv+'</h3><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
         '<p class="vd-desc">'+def.desc+'</p>'+
-        '<div class="vd-stats"><span>Złoto: <b>'+fmt(s.gold)+' / '+fmt(c.gold)+' ◈</b></span>'+(c.ore?'<span>Ruda: <b>'+fmt(s.ore||0)+' / '+fmt(c.ore)+' ⛏</b></span>':'')+'</div>'+
+        (thLocked?'<div class="vd-lock">🔒 Wymagany <b>Ratusz Lv.'+reqTh+'</b> (obecnie Lv.'+(s.townHall||1)+')</div>':
+          '<div class="vd-stats"><span>Złoto: <b>'+fmt(s.gold)+' / '+fmt(c.gold)+' ◈</b></span>'+(c.ore?'<span>Ruda: <b>'+fmt(s.ore||0)+' / '+fmt(c.ore)+' ⛏</b></span>':'')+'</div>')+
         '<button class="primary" data-act="build-plot" data-id="'+def.key+'" '+(!can?'disabled':'')+'>'+
-        (lv>=maxLv?'Maks. poziom dla tego Ratusza':lv===0?'Zbuduj na tej działce':'Ulepsz → Lv.'+(lv+1))+'</button>';
+        (thLocked?'Zablokowane (Ratusz Lv.'+reqTh+')':lv>=maxLv?'Maks. poziom dla tego Ratusza':lv===0?'Zbuduj na tej działce':'Ulepsz → Lv.'+(lv+1))+'</button>';
     }
   }
+  if(villagePlot&&SpCore.isBuildingBuilt?.(s,villagePlot))body+=renderWorkersSection(villagePlot);
   host.innerHTML=body;
+  paintPortraits(host);
+  if(villagePlot==='tech'){
+    const sc=$('tech-tree-scroll');
+    if(sc){
+      if(!techTreeScrolled){sc.scrollTop=sc.scrollHeight;techTreeScrolled=true;}
+      else if(Number.isFinite(prevScroll))sc.scrollTop=prevScroll;
+    }
+  }
+}
+let barracksOrder=[],barracksReveal=null,barracksTimer=null;
+function shuffleLockedHeroes(){
+  const locked=SP.heroes.map((_,id)=>id).filter(id=>!s.roster.includes(id));
+  for(let i=locked.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    const tmp=locked[i];locked[i]=locked[j];locked[j]=tmp;
+  }
+  barracksOrder=locked;
+}
+function paintBarracksSilhouettes(root){
+  if(!root||typeof SpTopHeroes==='undefined')return;
+  root.querySelectorAll('canvas[data-br-hero]').forEach(cv=>{
+    const hid=Number(cv.dataset.brHero);
+    const h=SP.heroes[hid];if(!h)return;
+    const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);
+    const rar=cv.dataset.brRar!==undefined?Number(cv.dataset.brRar):0;
+    const sc=Number(cv.dataset.brScale||1.45);
+    SpTopHeroes.drawHero(c,cv.width/2,cv.height-20,h,0,'',sc,0,0,false,0,false,'',rar);
+  });
+}
+function renderBarracks(){
+  const host=$('barracks-screen');if(!host)return;
+  barracksOrder=barracksOrder.filter(id=>!s.roster.includes(id));
+  if(!barracksOrder.length)shuffleLockedHeroes();
+  const shown=barracksOrder.slice(0,4);
+  const lockedTotal=SP.heroes.filter((_,id)=>!s.roster.includes(id)).length;
+  const keys=s.heroKeys||0;
+  let revealHtml='';
+  if(barracksReveal){
+    const h=SP.heroes[barracksReveal.id];
+    const rar=barracksReveal.rarity||0;
+    const rObj=SP.rarities[rar]||SP.rarities[0];
+    const charging=barracksReveal.stage==='charging';
+    revealHtml='<div class="br-reveal '+(charging?'charging':'revealed')+'" data-tier="'+rar+'" style="--rarity:'+rObj.color+'">'+
+      (!charging?'<div class="br-flash"></div>':'')+
+      (!charging&&rar>=2?'<div class="cr-rays"></div>':'')+
+      (!charging&&rar>=3?'<div class="cr-rays br-rays2"></div>':'')+
+      (!charging&&rar>=1?'<div class="br-ring"></div>':'')+
+      (!charging&&rar>=3?'<div class="br-ring br-ring2"></div>':'')+
+      (!charging&&rar>=4?'<div class="br-ring br-ring3"></div>':'')+
+      (!charging&&rar>=2?'<div class="br-sparks">'+'<i>✦</i>'.repeat(rar>=4?12:rar>=3?8:5)+'</div>':'')+
+      '<div class="br-reveal-inner">'+
+        '<div class="br-reveal-kicker">'+(charging?'Kto to jest...?':'Nowy bohater odkryty!')+'</div>'+
+        '<div class="br-hero-wrap"><canvas class="br-hero-canvas" width="220" height="230" data-br-hero="'+barracksReveal.id+'" data-br-scale="2.15" data-br-rar="'+(charging?0:rar)+'"></canvas></div>'+
+        (charging?'<div class="br-mystery-q">???</div>':
+          '<div class="br-reveal-info"><h2>'+esc(h.name)+'</h2><div class="br-reveal-badges"><em class="party-rarity" style="--rarity:'+rObj.color+'">'+rObj.label+'</em><span>'+esc(h.sub)+'</span></div>'+
+          '<button type="button" class="primary br-ok-btn" data-act="close-br-reveal">Świetnie!</button></div>')+
+      '</div>'+
+    '</div>';
+  }
+  host.innerHTML=
+    '<div class="br-top">'+
+      '<div class="br-title"><h2>⚔ Koszary</h2><small>Odkryj nieznanych bohaterów · Pozostało: '+lockedTotal+'</small></div>'+
+      '<div class="br-controls">'+
+        '<span class="br-keys">🗝 <b>'+keys+'</b> kluczy</span>'+
+        (lockedTotal>4?'<button type="button" class="br-btn" data-act="br-shuffle">↻ Przemieszaj</button>':'')+
+        '<button type="button" class="br-btn" data-act="go-village">⌂ Wioska</button>'+
+        '<button type="button" class="br-btn primary" data-act="go-expedition">← Wyprawa</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="br-body">'+
+      (shown.length?'<div class="br-stage">'+shown.map(id=>
+        '<button type="button" class="br-card silhouette '+(keys<1?'no-key':'')+'" data-act="br-discover" data-id="'+id+'" '+(keys<1?'disabled':'')+'>'+
+          '<span class="br-pedestal"><canvas width="140" height="160" data-br-hero="'+id+'" data-br-scale="1.5" data-br-rar="0"></canvas></span>'+
+          '<b>???</b>'+
+          '<small>'+(keys>=1?'Odkryj · 🗝 1':'Brak klucza')+'</small>'+
+        '</button>'
+      ).join('')+'</div>':
+      '<div class="br-all-done"><h3>🏆 Wszyscy bohaterowie zostali odkryci!</h3><p>Masz już pełną kolekcję '+SP.heroes.length+' bohaterów.</p></div>')+
+      '<div class="br-workers-wrap">'+renderWorkersSection('koszary')+'</div>'+
+    '</div>'+revealHtml;
+  paintBarracksSilhouettes(host);
   paintPortraits(host);
 }
 function renderVillage(){
   renderVillageBar();
   renderVillageDrawer();
 }
-let arenaLoadedCloud=false;
-async function loadArenaOpponents(){
-  const bots=SpArena.generateOpponents(s,arenaSeed);
+let arenaLoadedCloud=false,arenaLoadToken=0,arenaRefreshing=false;
+async function loadArenaOpponents(seed=arenaSeed){
+  const token=++arenaLoadToken;
+  const bots=SpArena.generateOpponents(s,seed);
+  arenaLoadedCloud=true;
   if(typeof SpCloud!=='undefined'&&location.protocol!=='file:'){
-    await SpCloud.syncPlayer(s,true);
-    const reals=await SpCloud.fetchArenaOpponents(s);
-    const combined=[...reals,...bots].slice(0,6);
-    arenaOpps=combined;
-    arenaLoadedCloud=true;
+    arenaRefreshing=true;
     if(current==='Arena')renderArena();
+    try{
+      SpCloud.syncPlayer(s,false);
+      const reals=await SpCloud.fetchArenaOpponents(s,seed);
+      if(token!==arenaLoadToken)return;
+      const seen=new Set();
+      const combined=[...(reals||[]),...bots].filter(o=>{
+        if(!o||seen.has(o.id))return false;seen.add(o.id);return true;
+      }).slice(0,6);
+      arenaOpps=combined;
+    }finally{
+      if(token===arenaLoadToken){
+        arenaRefreshing=false;
+        if(current==='Arena')renderArena();
+      }
+    }
     return;
   }
   arenaOpps=bots;
+  arenaRefreshing=false;
+  if(current==='Arena')renderArena();
 }
 function renderArena(){
   if(typeof SpArena==='undefined')return;
-  if(!arenaOpps.length){arenaOpps=SpArena.generateOpponents(s,arenaSeed);loadArenaOpponents();}
-  else if(!arenaLoadedCloud){arenaLoadedCloud=true;loadArenaOpponents();}
+  if(!arenaOpps.length){arenaOpps=SpArena.generateOpponents(s,arenaSeed);arenaLoadedCloud=true;loadArenaOpponents(arenaSeed);}
+  else if(!arenaLoadedCloud){arenaLoadedCloud=true;loadArenaOpponents(arenaSeed);}
   const myRank=SpArena.rankOf(s.arenaRating||1000);
   $('view').innerHTML=
     '<div class="arena-head-row"><div><h2>⚔ Arena PvP</h2><p class="view-intro">Wybierz gracza o podobnym rankingu i sprawdź swoją drużynę na żywo na arenie!</p></div>'+
-    '<button class="primary" data-act="arena-refresh">↻ Odśwież przeciwników</button></div>'+
+    '<button class="primary" data-act="arena-refresh"'+(arenaRefreshing?' disabled':'')+'>'+(arenaRefreshing?'↻ Odświeżanie...':'↻ Odśwież przeciwników')+'</button></div>'+
     '<div class="arena-me-bar">'+
       '<span>Twoja ranga: <b style="color:'+myRank.color+'">'+myRank.name+'</b></span>'+
       '<span>Ranking: <b>'+(s.arenaRating||1000)+'</b></span>'+
@@ -988,16 +1444,56 @@ function syncTeamBattle(){
   });
 }
 function changed(){save();hud();renderTeam();overlay();if(current!=='Wyprawa')renderView();syncRank();}
+let formDrag=null,suppressFormClick=false;
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==0&&e.pointerType==='mouse')return;
+  const pin=e.target.closest('.form-pin');
+  const field=pin?.closest('#formation-field');
+  if(!pin||!field)return;
+  const id=Number(pin.dataset.id);
+  if(!s.team.includes(id))return;
+  e.preventDefault();
+  formationHero=id;
+  field.querySelectorAll('.form-pin.selected').forEach(el=>el.classList.remove('selected'));
+  pin.classList.add('selected','dragging');
+  try{pin.setPointerCapture(e.pointerId);}catch(err){}
+  formDrag={id,pin,field,startX:e.clientX,startY:e.clientY,moved:false,x:null,y:null};
+});
+document.addEventListener('pointermove',e=>{
+  if(!formDrag)return;
+  if(!formDrag.moved&&Math.hypot(e.clientX-formDrag.startX,e.clientY-formDrag.startY)>4)formDrag.moved=true;
+  const rect=formDrag.field.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const pctX=Math.max(4,Math.min(92,(e.clientX-rect.left)/rect.width*100));
+  const pctY=Math.max(8,Math.min(90,(e.clientY-rect.top)/rect.height*100));
+  formDrag.pin.style.left=pctX+'%';
+  formDrag.pin.style.top=pctY+'%';
+  formDrag.x=Math.round(30+(pctX/100)*420);
+  formDrag.y=Math.round(268+(pctY/100)*86);
+});
+function finishFormDrag(){
+  if(!formDrag)return;
+  const d=formDrag;formDrag=null;
+  d.pin.classList.remove('dragging');
+  if(d.moved&&d.x!==null){
+    s.formation??={};s.formation[d.id]={x:d.x,y:d.y};
+    suppressFormClick=true;
+    setTimeout(()=>{suppressFormClick=false;},60);
+    save();renderParty();toast('Pozycja startowa: '+SP.heroes[d.id].name+' (od kolejnego etapu)');
+  }
+}
+document.addEventListener('pointerup',finishFormDrag);
+document.addEventListener('pointercancel',finishFormDrag);
 document.addEventListener('click',e=>{
   const ff=e.target.closest('#formation-field');
   if(ff&&!e.target.closest('.form-pin')&&s.team.includes(formationHero)){
+    if(suppressFormClick)return;
     const rect=ff.getBoundingClientRect();
-    const nx=Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width));
-    const ny=Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height));
-    const x=Math.round(38+nx*390),y=Math.round(272+ny*76);
+    const pctX=Math.max(4,Math.min(92,(e.clientX-rect.left)/rect.width*100));
+    const pctY=Math.max(8,Math.min(90,(e.clientY-rect.top)/rect.height*100));
+    const x=Math.round(30+(pctX/100)*420),y=Math.round(268+(pctY/100)*86);
     s.formation??={};s.formation[formationHero]={x,y};
-    if(s.battle?.field?.heroes)s.battle.field.heroes[formationHero]={x,y};
-    save();renderParty();toast('Ustawiono: '+SP.heroes[formationHero].name);
+    save();renderParty();toast('Pozycja startowa: '+SP.heroes[formationHero].name+' (od kolejnego etapu)');
     return;
   }
   const v=e.target.closest('[data-view]');if(v){go(views[Number(v.dataset.view)][0]);return;}
@@ -1039,7 +1535,7 @@ document.addEventListener('click',e=>{
     applyWorldMapTransform();return;
   }
   else if(act==='claim'){const gold=SpCore.claim(s,id);if(!gold)return;toast('Nagroda · +'+fmt(gold)+' złota · +1 klucz bohatera!');}
-  else if(act==='arena-refresh'){arenaSeed++;arenaLoadedCloud=false;arenaOpps=SpArena.generateOpponents(s,arenaSeed);renderArena();loadArenaOpponents();return;}
+  else if(act==='arena-refresh'){arenaSeed++;arenaOpps=SpArena.generateOpponents(s,arenaSeed);loadArenaOpponents(arenaSeed);toast('Odświeżono przeciwników!');return;}
   else if(act==='arena-attack'){
     const opp=arenaOpps.find(o=>o.id===id);if(!opp)return;
     arenaMatch=SpArena.startMatch(s,opp);
@@ -1051,19 +1547,45 @@ document.addEventListener('click',e=>{
     renderArenaHud();renderArenaResult();return;
   }
   else if(act==='arena-exit'){
-    arenaMatch=null;arenaOpps=SpArena.generateOpponents(s,arenaSeed);
+    arenaMatch=null;arenaSeed++;arenaLoadedCloud=false;arenaOpps=SpArena.generateOpponents(s,arenaSeed);
     go('Arena');return;
   }
   else if(act==='village-tab'){villageTab=id;villagePlot=id;renderVillage();return;}
-  else if(act==='close-village-drawer'){villagePlot=null;renderVillageDrawer();return;}
+  else if(act==='tut-team'){if((s.tutorialStep||0)<1)s.tutorialStep=1;save();go('Drużyna');return;}
+  else if(act==='tut-equip'){if((s.tutorialStep||0)<3)s.tutorialStep=3;save();go('Ekwipunek');return;}
+  else if(act==='tut-done'){s.tutorialDone=true;save();renderTutorial();return;}
+  else if(act==='close-village-drawer'){villagePlot=null;techTreeScrolled=false;renderVillageDrawer();return;}
+  else if(act==='select-tech'){selectedTech=id;renderVillageDrawer();return;}
   else if(act==='go-expedition'){go('Wyprawa');return;}
+  else if(act==='go-village'){go('Wioska');return;}
+  else if(act==='br-shuffle'){shuffleLockedHeroes();renderBarracks();return;}
+  else if(act==='br-discover'){
+    if(barracksReveal||(s.heroKeys||0)<1||s.roster.includes(n))return;
+    if(!SpCore.recruitWithKey(s,n)){toast('Brak klucza bohatera');return;}
+    const rar=SpCore.heroAuraRarity(s,n);
+    barracksReveal={id:n,rarity:rar,stage:'charging'};
+    save();hud();renderBarracks();
+    if(barracksTimer)clearTimeout(barracksTimer);
+    barracksTimer=setTimeout(()=>{
+      if(barracksReveal){barracksReveal.stage='revealed';renderBarracks();}
+    },750);
+    return;
+  }
+  else if(act==='close-br-reveal'){
+    if(barracksTimer){clearTimeout(barracksTimer);barracksTimer=null;}
+    const hid=barracksReveal?.id;
+    barracksReveal=null;
+    if(hid!==undefined)barracksOrder=barracksOrder.filter(x=>x!==hid);
+    renderBarracks();changed();return;
+  }
   else if(act==='build-plot'){if(!SpCore.upgradeBuilding(s,id)){toast('Za mało złota lub rudy');return;}const b=SpCore.buildingDefs.find(x=>x.key===id);toast((b?b.name:id)+' → Lv.'+(s.buildings[id]||1)+'!');changed();renderVillage();return;}
+  else if(act==='assign-worker'){const [hStr,bKey]=String(id).split(':');const hid=Number(hStr);if(!SpCore.assignWorker(s,hid,bKey))return;save();renderVillageDrawer();toast((SP.heroes[hid]?.name||'Bohater')+' pracuje teraz w: '+buildingNameOf(bKey));return;}
   else if(act==='upgrade-th'){if(!SpCore.upgradeTownHall(s)){toast('Za mało złota lub rudy');return;}toast('Ratusz ulepszony do Lv.'+s.townHall+'!');changed();renderVillage();return;}
   else if(act==='start-tech'){if(!SpCore.startTech(s,id)){toast('Nie można rozpocząć badania');return;}toast('Rozpoczęto badanie!');changed();renderVillage();return;}
   else if(act==='recruit-key'){if(!SpCore.recruitWithKey(s,n)){toast('Brak klucza bohatera');return;}toast('Zrekrutowano: '+SP.heroes[n].name+'!');changed();renderVillage();return;}
   else if(act==='go-barracks'){
     if(s.wave===19&&s.phase==='fight'){toast('Nie możesz przejść do koszar w trakcie walki z bossem!');return;}
-    villageTab='koszary';villagePlot='koszary';go('Wioska');return;
+    villagePlot=null;go('Koszary');return;
   }
   else if(act==='open-quests'){go('Misje');return;}
   else if(act==='reset-request'){resetPending=true;renderSettings();return;}
@@ -1090,6 +1612,7 @@ document.addEventListener('click',e=>{
   else if(act==='jump-wave'){if(!SpCore.jumpWave(s,n))return;effects=[];overlayKey='';log('Przejście do fali '+(s.wave+1)+(s.wave===19?' (Boss)':''));}
   else if(act==='map'){go('Mapa');return;}
   else if(act==='rename'){const name=$('name-input').value.trim().slice(0,24);if(name)s.name=name;toast('Zapisano nazwę');}
+  else if(act==='pick-avatar'){s.avatar=id;save();hud();renderSettings();toast('Zmieniono awatar!');syncRank(true);return;}
   else if(act==='refresh-rank'){syncRank(true).then(()=>{if(current==='Ranking')renderRank();});return;}
   changed();
 });
@@ -1155,11 +1678,56 @@ scene.addEventListener('click',e=>{
   if(vDrag.moved){vDrag.moved=false;return;}
   const p=canvasLogicalPos(e);
   const hit=SpVillage.hitTest(p.x,p.y,viewHeight);
+  if(hit==='koszary'){villagePlot=null;go('Koszary');return;}
   villagePlot=hit;
   if(hit)villageTab=hit;
   renderVillageDrawer();
 });
+// Smooth 1-finger swipe-pan & 2-finger pinch-zoom on mobile phones for the isometric Village!
+const vTouch={mode:null,lx:0,ly:0,moved:false,pinchDist:0};
+scene.addEventListener('touchstart',e=>{
+  if(current!=='Wioska'||typeof SpVillage==='undefined')return;
+  if(e.touches.length===1){
+    e.preventDefault();
+    const p=canvasLogicalPos(e.touches[0]);
+    vTouch.mode='pan';vTouch.lx=p.x;vTouch.ly=p.y;vTouch.moved=false;vTouch.pinchDist=0;
+  }else if(e.touches.length>=2){
+    e.preventDefault();
+    const [a,b]=e.touches;
+    vTouch.mode='pinch';vTouch.moved=true;
+    vTouch.pinchDist=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  }
+},{passive:false});
+scene.addEventListener('touchmove',e=>{
+  if(current!=='Wioska'||typeof SpVillage==='undefined'||!vTouch.mode)return;
+  e.preventDefault();
+  if(e.touches.length>=2){
+    const [a,b]=e.touches;
+    const d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+    if(vTouch.pinchDist>0&&d>0)SpVillage.zoomAt(d/vTouch.pinchDist);
+    vTouch.pinchDist=d;vTouch.mode='pinch';vTouch.moved=true;
+    return;
+  }
+  if(vTouch.mode==='pan'&&e.touches.length===1){
+    const p=canvasLogicalPos(e.touches[0]);
+    const dx=p.x-vTouch.lx,dy=p.y-vTouch.ly;
+    if(Math.hypot(dx,dy)>4)vTouch.moved=true;
+    SpVillage.panBy(dx,dy);
+    vTouch.lx=p.x;vTouch.ly=p.y;
+  }
+},{passive:false});
+scene.addEventListener('touchend',e=>{
+  if(current!=='Wioska'||typeof SpVillage==='undefined'||!vTouch.mode)return;
+  if(!vTouch.moved&&vTouch.mode==='pan'&&e.changedTouches.length){
+    const p=canvasLogicalPos(e.changedTouches[0]);
+    const hit=SpVillage.hitTest(p.x,p.y,viewHeight);
+    if(hit==='koszary'){villagePlot=null;go('Koszary');}
+    else{villagePlot=hit;if(hit)villageTab=hit;renderVillageDrawer();}
+  }
+  if(e.touches.length===0){vTouch.mode=null;vTouch.pinchDist=0;}
+});
+scene.addEventListener('touchcancel',()=>{vTouch.mode=null;vTouch.pinchDist=0;});
 // Summon slots follow the highest unlocked location.
 function updateSummonSlots(){s.summonSlots=SpCore.summonRules.filter(r=>s.unlocked+1>=r.stage).length;}
-updateSummonSlots();paintHeroPortrait($('player-avatar'),SP.heroes[s.team[0]]);nav();hud();renderTeam();overlay();log('Wyprawa rozpoczęta');save();syncRank();
+updateSummonSlots();paintAvatar($('player-avatar'),s.avatar||('hero:'+(s.team[0]??0)));nav();hud();renderTeam();overlay();log('Wyprawa rozpoczęta');save();syncRank();
 requestAnimationFrame(frame);
