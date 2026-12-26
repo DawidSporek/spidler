@@ -3,12 +3,69 @@ const SAVE_KEY='spidler-dark-fantasy-v2';
 let s;
 try{s=JSON.parse(localStorage.getItem(SAVE_KEY));}catch(e){}
 if(!s||![2,3].includes(s.version))s=newGame();
+const _prevSeen=s.lastSeen;
 s=SpCore.migrate(s);
+if(s.nameSet&&Number.isFinite(_prevSeen)){
+  const _offSec=Math.floor((Date.now()-_prevSeen)/1000);
+  if(_offSec>=15)SpCore.accumulateAfk(s,_offSec);
+}
+s.lastSeen=Date.now();
 if(s.phase==='fight'&&!s.battle)SpCore.startWave(s);
-const save=()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch(e){}};
+const save=()=>{s.lastSeen=Date.now();try{localStorage.setItem(SAVE_KEY,JSON.stringify(s));}catch(e){}};
+let leftExpeditionAt=0,tabHiddenAt=0;
+function renderAfkModal(){
+  const host=$('afk-modal');if(!host)return;
+  const p=s.pendingAfk;
+  if(!p||!s.nameSet||current!=='Wyprawa'){host.hidden=true;return;}
+  host.hidden=false;
+  const stageCode=((p.stage??s.stage)+1)+'-'+((p.wave??s.wave)+1);
+  const rates=SpCore.calcAfkRates(s);
+  host.innerHTML=
+    '<div class="afk-card">'+
+      '<div class="afk-crest">🌙</div>'+
+      '<h2>Postęp podczas nieobecności</h2>'+
+      '<p class="afk-sub">Twoi bohaterowie walczyli przez <b>'+fmtDur((p.seconds||0)*1000)+'</b> na etapie <b>'+stageCode+'</b></p>'+
+      '<div class="afk-loot-grid">'+
+        '<div class="afk-item"><span>'+resIcon('gold',true)+'</span><b>+'+fmt(p.gold||0)+'</b><small>Złoto</small></div>'+
+        '<div class="afk-item"><span>'+resIcon('ore',true)+'</span><b>+'+fmt(p.ore||0)+'</b><small>Ruda</small></div>'+
+        '<div class="afk-item"><span>'+resIcon('essence',true)+'</span><b>+'+fmt(p.essence||0)+'</b><small>Esencja</small></div>'+
+        '<div class="afk-item"><span>'+resIcon('key',true)+'</span><b>+'+fmt(p.keys||0)+'</b><small>Klucze</small></div>'+
+        '<div class="afk-item"><span>'+resIcon('sword',true)+'</span><b>'+fmt(p.kills||0)+'</b><small>Pokonani</small></div>'+
+      '</div>'+
+      '<div class="afk-rate">Tempo na etapie '+stageCode+': <b>'+fmt(rates.goldPerMin)+' '+resIcon('gold')+'/min</b> · <b>'+rates.orePerMin+' '+resIcon('ore')+'/min</b></div>'+
+      '<button type="button" class="primary afk-claim-btn" data-act="claim-afk">✓ Odbierz łupy!</button>'+
+    '</div>';
+}
+const RES_SVGS={
+  gold:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#ffcf3e" stroke="#16181f" stroke-width="2"/><circle cx="12" cy="12" r="6.8" fill="#f0a61c" stroke="#ffe98a" stroke-width="1.3"/><path d="M12 7.2l1.6 3.1 3.4.5-2.5 2.4.6 3.4L12 15l-3.1 1.6.6-3.4-2.5-2.4 3.4-.5z" fill="#fff6bd"/></svg>',
+  gem:'<svg viewBox="0 0 24 24"><polygon points="7,3 17,3 22,9 12,21 2,9" fill="#2cb8f5" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><polygon points="7,3 17,3 22,9 2,9" fill="#7ceeff"/><polygon points="8,9 16,9 12,21" fill="#52dcff"/><polygon points="9,3 15,3 16,9 8,9" fill="#d4fbff"/></svg>',
+  key:'<svg viewBox="0 0 24 24"><circle cx="8" cy="10" r="5.5" fill="#ffd84d" stroke="#16181f" stroke-width="2.1"/><circle cx="8" cy="10" r="2.1" fill="#704214"/><path d="M12.5 11.5L21 20M17.5 16.5L15.2 18.8M19.8 18.8L17.8 20.8" stroke="#16181f" stroke-width="4.4" stroke-linecap="round"/><path d="M12.5 11.5L21 20M17.5 16.5L15.2 18.8M19.8 18.8L17.8 20.8" stroke="#ffcf3e" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  heroKey:'<svg viewBox="0 0 24 24"><circle cx="8" cy="10" r="5.5" fill="#5ce1ff" stroke="#16181f" stroke-width="2.1"/><circle cx="8" cy="10" r="2.4" fill="#ffe266"/><path d="M12.5 11.5L21 20M17.5 16.5L15.2 18.8M19.8 18.8L17.8 20.8" stroke="#16181f" stroke-width="4.4" stroke-linecap="round"/><path d="M12.5 11.5L21 20M17.5 16.5L15.2 18.8M19.8 18.8L17.8 20.8" stroke="#ffd84d" stroke-width="2.2" stroke-linecap="round"/></svg>',
+  ore:'<svg viewBox="0 0 24 24"><polygon points="5,18 3,11 9,5 17,6 21,12 18,19 10,20" fill="#7aa6cc" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><polygon points="9,5 17,6 15,12 8,11" fill="#b8dcfa"/><polygon points="15,12 21,12 18,19 12,17" fill="#4f789e"/><circle cx="11" cy="9" r="1.4" fill="#ffffff"/></svg>',
+  essence:'<svg viewBox="0 0 24 24"><path d="M12 2L17 9L14 22H10L7 9Z" fill="#c96bff" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><path d="M12 2L15 9L12 19L9 9Z" fill="#efb8ff"/></svg>',
+  mail:'<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3" fill="#f7e6c4" stroke="#16181f" stroke-width="2"/><path d="M3.5 6.5L12 13.5L20.5 6.5" fill="none" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="2.6" fill="#e64539" stroke="#16181f" stroke-width="1.4"/></svg>',
+  sword:'<svg viewBox="0 0 24 24"><path d="M4 20L18 6M20 20L6 6" stroke="#16181f" stroke-width="5" stroke-linecap="round"/><path d="M4 20L18 6" stroke="#dce8f5" stroke-width="2.6" stroke-linecap="round"/><path d="M20 20L6 6" stroke="#ffe066" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="12" r="2.5" fill="#ff5c4d" stroke="#16181f" stroke-width="1.3"/></svg>',
+  shield:'<svg viewBox="0 0 24 24"><path d="M12 2.5L20 5.5V12C20 16.8 16.5 20.2 12 21.8C7.5 20.2 4 16.8 4 12V5.5Z" fill="#3a7ad9" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><path d="M12 6.5L13.5 10L17 10.5L14.3 12.8L15 16.2L12 14.5L9 16.2L9.7 12.8L7 10.5L10.5 10Z" fill="#ffe066"/></svg>',
+  crown:'<svg viewBox="0 0 24 24"><path d="M3 18L4.5 7L9.5 12L12 5L14.5 12L19.5 7L21 18Z" fill="#ffd84d" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><rect x="4" y="17.5" width="16" height="3" rx="1" fill="#e09a24" stroke="#16181f" stroke-width="1.6"/><circle cx="12" cy="13.5" r="1.6" fill="#ff4d4d"/></svg>',
+  chest:'<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3" fill="#d98c2b" stroke="#16181f" stroke-width="2"/><rect x="3" y="6" width="18" height="6" rx="2" fill="#ffd659" stroke="#16181f" stroke-width="2"/><rect x="10" y="10" width="4" height="5" rx="1" fill="#ff5947" stroke="#16181f" stroke-width="1.5"/></svg>',
+  hammer:'<svg viewBox="0 0 24 24"><path d="M4 20L13 11" stroke="#c98038" stroke-width="4.2" stroke-linecap="round"/><path d="M10 6L15 3L21 9L17 13L11 7Z" fill="#a8c4dc" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><path d="M12 7L15 5L18 8" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  clock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.5" fill="#63c8ff" stroke="#16181f" stroke-width="2"/><circle cx="12" cy="13" r="6" fill="#e8f8ff"/><path d="M12 9V13L15 14.8" fill="none" stroke="#16181f" stroke-width="2" stroke-linecap="round"/><rect x="9.5" y="2" width="5" height="2.6" rx="1" fill="#ffd84d" stroke="#16181f" stroke-width="1.5"/></svg>',
+  up:'<svg viewBox="0 0 24 24"><path d="M12 3L20 12H15V21H9V12H4Z" fill="#5ef284" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><path d="M12 6L16 11H13V18H11V11H8Z" fill="#c7ffd6" opacity=".65"/></svg>',
+  lock:'<svg viewBox="0 0 24 24"><path d="M7.5 10V7.5C7.5 4.8 9.5 3 12 3C14.5 3 16.5 4.8 16.5 7.5V10" fill="none" stroke="#c8d6e5" stroke-width="2.6" stroke-linecap="round"/><rect x="5" y="10" width="14" height="11" rx="3" fill="#ff7a59" stroke="#16181f" stroke-width="2"/><circle cx="12" cy="15.5" r="2" fill="#ffe270"/></svg>',
+  heroes:'<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4" fill="#ffd6a5" stroke="#16181f" stroke-width="1.8"/><path d="M3 20C3 15.5 6 13.5 9 13.5C12 13.5 15 15.5 15 20Z" fill="#52aaff" stroke="#16181f" stroke-width="1.8"/><circle cx="16.5" cy="9" r="3.2" fill="#ffd6a5" stroke="#16181f" stroke-width="1.8"/><path d="M13 20C13 16.5 15 14.8 17 14.8C19.5 14.8 21.5 16.5 21.5 20Z" fill="#ff8559" stroke="#16181f" stroke-width="1.8"/></svg>',
+  castle:'<svg viewBox="0 0 24 24"><path d="M4 21V9H7V11H10V9H14V11H17V9H20V21Z" fill="#f0dfb8" stroke="#16181f" stroke-width="2" stroke-linejoin="round"/><path d="M9 9V4L12 2L15 4V9" fill="#e85846" stroke="#16181f" stroke-width="1.8" stroke-linejoin="round"/><rect x="10" y="14" width="4" height="7" rx="2" fill="#7a4a24" stroke="#16181f" stroke-width="1.6"/></svg>',
+  beer:'<svg viewBox="0 0 24 24"><rect x="5" y="8" width="11" height="13" rx="2.5" fill="#f5a623" stroke="#16181f" stroke-width="2"/><path d="M16 11H19C20.2 11 20.8 11.8 20.8 13V16C20.8 17.2 20.2 18 19 18H16" fill="none" stroke="#16181f" stroke-width="2.2"/><path d="M4.5 8C4.5 5.6 6.8 4.5 8.5 5.4C9.5 4 12.2 4 13.2 5.4C15 4.5 16.8 5.8 16.5 8Z" fill="#fff8e0" stroke="#16181f" stroke-width="1.8"/></svg>'
+};
+function buildingIcon(key){
+  const map={ratusz:'castle',guildhall:'shield',goldmine:'gold',deepmine:'gold',treasury:'gold',market:'chest',quarry:'ore',lumber:'ore',sawmill2:'ore',smithy:'sword',watchtower:'shield',stable:'sword',academy:'essence',alchemist:'essence',chapel:'essence',tavern:'beer',koszary:'beer',farm:'gold',windmill:'gold',fishery:'gem'};
+  return resIcon(map[key]||'castle',true);
+}
+function resIcon(type,lg=false){
+  return '<i class="ri'+(lg?' ri-lg':'')+'" aria-hidden="true">'+(RES_SVGS[type]||RES_SVGS.gold)+'</i>';
+}
 const fmt=n=>Math.floor(n).toLocaleString('pl-PL');
 const esc=v=>String(v).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const views=[['Wyprawa','✦'],['Wioska','⌂'],['Arena','⚔'],['Ekwipunek','◇'],['Drużyna','♙'],['Przywołańce','✧'],['Skrzynki','▣'],['Mapa','⌖'],['Misje','⚑'],['Ranking','♜'],['Ustawienia','⚙']];
+const views=[['Wyprawa','✦'],['Wioska','⌂'],['Królestwo','♛'],['Gildia','🛡'],['Arena','⚔'],['Ekwipunek','◇'],['Drużyna','♙'],['Przywołańce','✧'],['Skrzynki','▣'],['Mapa','⌖'],['Misje','⚑'],['Poczta','✉'],['Ranking','♜'],['Ustawienia','⚙']];
 let current='Wyprawa',villageTab='ratusz',villagePlot=null,villageHover=null,arenaSeed=0,arenaOpps=[],arenaMatch=null,selectedSlot='weapon',selectedItem=null,selectedHero=s.team[0],formationHero=s.team[0],chestRegion=SpWorld.regionOf(s.unlocked),chestReveal=null,chestTimer=null,craftSlot='weapon',craftTier=1;
 let mapRegion=SpWorld.regionOf(s.stage);
 let effects=[],logs=[],last=0,saveTimer=0,hudTimer=0,rankTimer=0,toastTimer,rankData=null,rankLoading=false,rankQueued=false,warned3d=false;
@@ -48,13 +105,15 @@ function navBadges(){
   const canTech=!s.techResearch&&SpCore.techDefs.some(t=>(s.tech?.[t.key]||0)<(s.townHall||1)*2&&s.gold>=SpCore.techCost(s,t.key));
   const canChest=(s.keys||0)>=1;
   const canQuest=SpWorld.quests.some(q=>s.progress[q.key]>=SpWorld.goal(q,s.claims[q.key]));
+  const canMail=(s.mail||[]).some(m=>!m.read);
   return {
     'Wioska':canTown||canHeroRecruit||canTech,
     'Ekwipunek':betterItem,
     'Drużyna':canLevel||canRecruit||canSlot,
     'Przywołańce':canSummonBuy||canSummonPlace,
     'Skrzynki':canChest,
-    'Misje':canQuest
+    'Misje':canQuest,
+    'Poczta':canMail
   };
 }
 let navBadgesKey='';
@@ -62,10 +121,10 @@ function updateNavBadges(){
   const b=navBadges();
   const key=Object.entries(b).map(([k,v])=>k+(v?1:0)).join('|');
   if(key===navBadgesKey)return;navBadgesKey=key;
-  document.querySelectorAll('#nav .nav-btn').forEach(btn=>{
+  document.querySelectorAll('.nav-btn[data-view]').forEach(btn=>{
     const name=views[Number(btn.dataset.view)]?.[0];
     let dot=btn.querySelector('.nav-dot');
-    const on=!!b[name];
+    const on=name==='Ustawienia'?(!!b['Misje']):!!b[name];
     if(on&&!dot){dot=document.createElement('em');dot.className='nav-dot';btn.appendChild(dot);}
     else if(!on&&dot){dot.remove();}
   });
@@ -74,24 +133,32 @@ function navIconSvg(name){
   const ink='#16181f';
   if(name==='Wyprawa')return '<svg viewBox="0 0 64 64"><path d="M16 48 48 16M48 48 16 16" stroke="'+ink+'" stroke-width="11" stroke-linecap="round"/><path d="M16 48 48 16" stroke="#dce8f5" stroke-width="5.5" stroke-linecap="round"/><path d="M48 48 16 16" stroke="#ffe16e" stroke-width="5.5" stroke-linecap="round"/><circle cx="32" cy="32" r="9" fill="#ff664d" stroke="'+ink+'" stroke-width="3.2"/><path d="M32 25 35 30 40 32 35 34 32 39 29 34 24 32 29 30Z" fill="#fff7b8"/></svg>';
   if(name==='Wioska')return '<svg viewBox="0 0 64 64"><path d="M8 31 32 10 56 31Z" fill="#e85846" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><path d="M14 29H50V53H14Z" fill="#f5dfb3" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><rect x="26" y="36" width="12" height="17" rx="3" fill="#8f542d" stroke="'+ink+'" stroke-width="2.8"/><rect x="19" y="33" width="6" height="6" rx="1" fill="#78d4ff" stroke="'+ink+'" stroke-width="2"/><rect x="39" y="33" width="6" height="6" rx="1" fill="#78d4ff" stroke="'+ink+'" stroke-width="2"/><circle cx="32" cy="21" r="4.5" fill="#ffd959" stroke="'+ink+'" stroke-width="2.2"/></svg>';
+  if(name==='Królestwo')return '<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="#3aa6db" stroke="'+ink+'" stroke-width="3.4"/><path d="M14 38C18 24 28 20 38 22C46 24 52 30 50 40C44 48 22 50 14 38Z" fill="#63bd4d" stroke="'+ink+'" stroke-width="2.6"/><path d="M24 34V22H30V26H34V22H40V34Z" fill="#f5e6c8" stroke="'+ink+'" stroke-width="2.4" stroke-linejoin="round"/><path d="M32 12L35 19H29Z" fill="#ffd84d" stroke="'+ink+'" stroke-width="2" stroke-linejoin="round"/></svg>';
+  if(name==='Gildia')return '<svg viewBox="0 0 64 64"><path d="M14 12H50V32C50 44 41 52 32 56C23 52 14 44 14 32Z" fill="#3a7ad9" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><path d="M32 12H50V32C50 44 41 52 32 56Z" fill="#2858a8"/><path d="M32 20L35 28L43 29L37 34L39 42L32 38L25 42L27 34L21 29L29 28Z" fill="#ffe066" stroke="'+ink+'" stroke-width="2.2" stroke-linejoin="round"/></svg>';
   if(name==='Arena')return '<svg viewBox="0 0 64 64"><path d="M32 8 50 18 44 48 32 56 20 48 14 18Z" fill="#c94138" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><path d="M22 44 42 18" stroke="#fff3d1" stroke-width="5.5" stroke-linecap="round"/><path d="M22 44 42 18" stroke="'+ink+'" stroke-width="2" stroke-linecap="round"/><path d="M20 34 32 42" stroke="#ffd859" stroke-width="4.5" stroke-linecap="round"/><circle cx="32" cy="18" r="4" fill="#ffe169" stroke="'+ink+'" stroke-width="2"/></svg>';
   if(name==='Ekwipunek')return '<svg viewBox="0 0 64 64"><path d="M22 16C22 7 42 7 42 16" fill="none" stroke="'+ink+'" stroke-width="6"/><rect x="13" y="18" width="38" height="36" rx="11" fill="#a86534" stroke="'+ink+'" stroke-width="3.6"/><path d="M13 28C13 18 22 15 32 15C42 15 51 18 51 28L47 35C38 31 26 31 17 35Z" fill="#c97e42" stroke="'+ink+'" stroke-width="3.2"/><rect x="20" y="34" width="24" height="14" rx="5" fill="#824923" stroke="'+ink+'" stroke-width="2.8"/><rect x="27" y="29" width="10" height="11" rx="2.5" fill="#ffd652" stroke="'+ink+'" stroke-width="2.6"/><circle cx="32" cy="34.5" r="1.8" fill="'+ink+'"/><path d="M19 23 26 21" stroke="#ffe2ad" stroke-width="3" stroke-linecap="round" opacity=".7"/></svg>';
   if(name==='Drużyna')return '<svg viewBox="0 0 64 64"><path d="M26 12C30 4 44 4 49 14C42 15 37 18 35 20Z" fill="#ff5547" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/><path d="M14 36C14 16 23 11 32 11C41 11 50 16 50 36L45 50 36 53 36 40 28 40 28 53 19 50Z" fill="#63b5ff" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><path d="M18 31 32 35 46 31 44 39 32 42 20 39Z" fill="#232838" stroke="'+ink+'" stroke-width="2.2"/><path d="M14 32 32 36 50 32" fill="none" stroke="#ffd85e" stroke-width="3.4" stroke-linecap="round"/><path d="M20 23C24 16 30 15 34 15" fill="none" stroke="#d9f0ff" stroke-width="3.5" stroke-linecap="round"/></svg>';
   if(name==='Przywołańce')return '<svg viewBox="0 0 64 64"><path d="M24 33C10 18 6 26 8 36C11 45 20 43 26 39Z M40 33C54 18 58 26 56 36C53 45 44 43 38 39Z" fill="#e8fbff" stroke="'+ink+'" stroke-width="3.2" stroke-linejoin="round"/><circle cx="32" cy="34" r="15" fill="#6ef0c5" stroke="'+ink+'" stroke-width="3.4"/><circle cx="27" cy="28" r="4" fill="#fff" opacity=".8"/><circle cx="27" cy="35" r="2.6" fill="'+ink+'"/><circle cx="37" cy="35" r="2.6" fill="'+ink+'"/><path d="M32 11 35 18 42 18 36 22 38 29 32 25 26 29 28 22 22 18 29 18Z" fill="#ffe15c" stroke="'+ink+'" stroke-width="2.2" stroke-linejoin="round"/></svg>';
   if(name==='Skrzynki')return chestSvg('gold',false);
   if(name==='Misje')return '<svg viewBox="0 0 64 64"><rect x="13" y="10" width="7" height="46" rx="3" fill="#c98c44" stroke="'+ink+'" stroke-width="3.2"/><path d="M19 14H50L44 26 50 38H19Z" fill="#ff5c4d" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><path d="M29 20 31.5 25 37 25.5 33 29 34 34 29 31 24 34 25 29 21 25.5 26.5 25Z" fill="#ffe266" stroke="'+ink+'" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16.5" cy="10" r="4.5" fill="#ffe066" stroke="'+ink+'" stroke-width="2.8"/></svg>';
+  if(name==='Poczta')return '<svg viewBox="0 0 64 64"><rect x="8" y="15" width="48" height="34" rx="7" fill="#f7e7c4" stroke="'+ink+'" stroke-width="3.4"/><path d="M10 18 32 36 54 18" fill="none" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><path d="M10 47 25 32 M54 47 39 32" stroke="#c9ad7c" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="34" r="5.5" fill="#e0463a" stroke="'+ink+'" stroke-width="2.2"/></svg>';
   if(name==='Ranking')return trophySvg(0);
   if(name==='Ustawienia')return '<svg viewBox="0 0 64 64"><path d="M26 8H38L40 15 47 18 53 14 59 22 54 28 54 36 59 42 53 50 47 46 40 49 38 56H26L24 49 17 46 11 50 5 42 10 36V28L5 22 11 14 17 18 24 15Z" fill="#9fb5cc" stroke="'+ink+'" stroke-width="3.4" stroke-linejoin="round"/><circle cx="32" cy="32" r="11" fill="#e6eff7" stroke="'+ink+'" stroke-width="3.2"/><circle cx="32" cy="32" r="5" fill="#516880" stroke="'+ink+'" stroke-width="2.2"/></svg>';
   return '';
 }
+function navBtnHtml(name,b){
+  const i=views.findIndex(v=>v[0]===name);if(i<0)return '';
+  const open=SpCore.isUnlocked?SpCore.isUnlocked(s,name):true;
+  const tip=open?name:(name+' · 🔒 '+SpCore.unlockText(name));
+  const hasDot=name==='Ustawienia'?!!b['Misje']:!!b[name];
+  return '<button class="nav-btn '+(name===current?'active':'')+(!open?' nav-locked':'')+'" data-view="'+i+'" data-nav-name="'+esc(name)+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'">'+navIconSvg(name)+(!open?'<em class="nav-lock">🔒</em>':hasDot?'<em class="nav-dot"></em>':'')+'</button>';
+}
 function nav(){
   const b=navBadges();
-  $('nav').innerHTML=views.map(([name,icon],i)=>{
-    if(name==='Mapa')return '';
-    const open=SpCore.isUnlocked?SpCore.isUnlocked(s,name):true;
-    const tip=open?name:(name+' · 🔒 '+SpCore.unlockText(name));
-    return '<button class="nav-btn '+(name===current?'active':'')+(!open?' nav-locked':'')+'" data-view="'+i+'" title="'+esc(tip)+'" aria-label="'+esc(tip)+'">'+navIconSvg(name)+(!open?'<em class="nav-lock">🔒</em>':b[name]?'<em class="nav-dot"></em>':'')+'</button>';
-  }).join('');
+  const bottomHidden=new Set(['Mapa','Misje','Skrzynki','Poczta','Ranking','Ustawienia','Ekwipunek']);
+  $('nav').innerHTML=views.map(([name])=>bottomHidden.has(name)?'':navBtnHtml(name,b)).join('');
+  if($('hud-left-btns'))$('hud-left-btns').innerHTML=navBtnHtml('Poczta',b)+navBtnHtml('Ranking',b);
+  if($('hud-right-btns'))$('hud-right-btns').innerHTML=navBtnHtml('Skrzynki',b);
   navBadgesKey=Object.entries(b).map(([k,v])=>k+(v?1:0)).join('|')+'|'+views.map(([n])=>SpCore.isUnlocked(s,n)?1:0).join('');
 }
 function go(name){
@@ -99,15 +166,26 @@ function go(name){
     toast('🔒 '+name+' odblokuje się na: '+SpCore.unlockText(name));
     return;
   }
-  current=name;resetPending=false;if(name==='Mapa')mapRegion=SpWorld.regionOf(s.stage);
+  const prevView=current;
+  if(prevView==='Wyprawa'&&name!=='Wyprawa')leftExpeditionAt=Date.now();
+  current=name;resetPending=false;
+  if(name==='Wyprawa'&&prevView!=='Wyprawa'&&leftExpeditionAt&&s.nameSet){
+    const awaySec=Math.floor((Date.now()-leftExpeditionAt)/1000);
+    leftExpeditionAt=0;
+    if(awaySec>=20){SpCore.accumulateAfk(s,awaySec);save();}
+  }
+  if(name==='Mapa'){mapRegion=SpWorld.regionOf(s.stage);s.progress.mapVisited=1;save();}
+  if(name==='Ranking'){s.progress.rankVisited=1;save();}
   const inVillage=name==='Wioska';
   const inArena=name==='ArenaFight';
   const inBarracks=name==='Koszary';
-  const open=name!=='Wyprawa'&&!inVillage&&!inArena&&!inBarracks;
+  const inKingdom=name==='Królestwo';
+  const open=name!=='Wyprawa'&&!inVillage&&!inArena&&!inBarracks&&!inKingdom;
   document.body.classList.toggle('view-open',open);
   document.body.classList.toggle('in-village',inVillage);
   document.body.classList.toggle('in-arena',inArena);
   document.body.classList.toggle('in-barracks',inBarracks);
+  document.body.classList.toggle('in-kingdom',inKingdom);
   $('view-shell').hidden=!open;$('view-backdrop').hidden=!open;
   $('view-shell').dataset.modal=name;
   if($('village-bar'))$('village-bar').hidden=!inVillage;
@@ -115,17 +193,39 @@ function go(name){
   if($('arena-hud'))$('arena-hud').hidden=!inArena;
   if($('arena-result'))$('arena-result').hidden=!inArena||!arenaMatch?.done;
   if($('barracks-screen'))$('barracks-screen').hidden=!inBarracks;
+  if($('kingdom-screen'))$('kingdom-screen').hidden=!inKingdom;
   if(!inVillage){villageHover=null;scene.style.cursor='';}
-  nav();$('page-title').textContent=inArena?'Arena PvP':inBarracks?'Koszary':name;
+  nav();$('page-title').textContent=inArena?'Arena PvP':inBarracks?'Karczma':name;
   if(inVillage){renderVillageBar();renderVillageDrawer();}
   else if(inBarracks){renderBarracks();}
+  else if(inKingdom){renderKingdom();}
   else if(inArena){renderArenaHud();renderArenaResult();}
   else if(open){renderView();$('view-shell').scrollTop=0;}
-  else renderTeam();
+  else {renderTeam();renderAfkModal();}
+  if(!s.tutorialDone&&s.nameSet){
+    if((s.tutorialStep||0)===0&&name==='Drużyna'){s.tutorialStep=1;save();}
+    else if((s.tutorialStep||0)===2&&name==='Wyprawa'){s.tutorialStep=3;save();}
+    else if((s.tutorialStep||0)===4&&name==='Ekwipunek'){s.tutorialStep=5;save();}
+    lastTutKey='';renderTutorial();
+  }
 }
 let hudQuestsKey='';
 function renderHudQuests(){
   const host=$('hud-quests');if(!host)return;
+  const st=SpCore.activeStoryQuest?SpCore.activeStoryQuest(s):null;
+  if(st){
+    const key='ST:'+st.q.id+':'+st.prog+':'+(st.ready?1:0);
+    if(key===hudQuestsKey)return;hudQuestsKey=key;
+    const act=st.ready?'claim-story':(st.q.go&&st.q.go!=='Wyprawa'?'story-go':'open-quests');
+    const id=st.ready?st.q.id:(st.q.go||'');
+    host.innerHTML=
+      '<button class="hud-quest story '+(st.ready?'ready':'')+'" data-act="'+act+'" data-id="'+id+'" title="'+esc(st.q.name)+'">'+
+      '<span class="hud-quest-ico">'+st.q.icon+'</span>'+
+      '<span class="hud-quest-body"><em class="hq-main-tag">★ MISJA GŁÓWNA</em>'+
+      '<span class="hud-quest-top"><span>'+esc(st.q.name)+'</span><small>'+(st.ready?'ODBIERZ!':st.q.go&&st.q.go!=='Wyprawa'?'Idź ↗':st.prog+'/'+st.goal)+'</small></span>'+
+      '<span class="hud-quest-bar"><i style="width:'+Math.round(st.ratio*100)+'%"></i></span></span></button>';
+    return;
+  }
   const rows=SpWorld.quests.map(q=>{
     const tier=s.claims[q.key],goal=SpWorld.goal(q,tier),total=s.progress[q.key];
     return {q,tier,goal,total,ratio:Math.min(1,total/goal),ready:total>=goal};
@@ -141,21 +241,26 @@ function renderHudQuests(){
 }
 function hud(){
   $('gold').textContent=fmt(s.gold);$('gems').textContent=fmt(s.gems);$('power').textContent=fmt(SpCore.power(s));$('profile-name').textContent=s.name;
-  $('account-name').textContent=s.name;$('account-level').textContent='Poziom wioski '+SpCore.accountLevel(s);
+  $('account-name').textContent=s.name;$('account-level').textContent='🏰 Lv.'+SpCore.accountLevel(s);
   paintAvatar($('player-avatar'),s.avatar||('hero:'+(s.team[0]??0)));
   const loc=SpWorld.loc(s.stage);
-  $('location-index').textContent='REGION '+(loc.region+1)+' / 20 · PODLOKACJA '+(loc.sub+1)+' / 20';
+  const stageCode=(s.stage+1)+'-'+(s.wave+1);
+  $('location-index').textContent='REGION '+(loc.region+1)+' / 20 · ETAP '+stageCode;
   $('location-name').textContent=loc.name;
+  if($('wp-stage-badge')){
+    $('wp-stage-badge').textContent=stageCode+(s.wave===19?' 👑':'');
+    $('wp-stage-badge').classList.toggle('is-boss',s.wave===19);
+  }
   if($('top-region-name'))$('top-region-name').textContent=loc.name;
-  $('wave-tag').textContent='Fala '+(s.wave+1)+' / 20'+(s.wave===19?' · Boss':'');
+  $('wave-tag').textContent=stageCode+(s.wave===19?' · Boss':'');
   $('battle-status').textContent=s.phase==='lost'?'● PORAŻKA':s.phase==='loot'?'● ŁUPY':['travel','enter','march'].includes(s.phase)?'● MARSZ':'● WALKA';
   const reached=SpCore.maxWave?SpCore.maxWave(s,s.stage):(s.cleared.includes(s.stage)?19:Math.max(s.wave||0,s.bestWave?.[s.stage]||0));
   $('wave-dots').innerHTML=Array.from({length:20},(_,i)=>{
-    const open=i<=reached,done=i<s.wave||(i<=reached&&i!==s.wave);
+    const open=i<=reached;
     const cls='wave-dot'+(i===s.wave?' current':i<s.wave?' done':open?' reached':' locked')+(i===19?' boss':'');
-    return '<button type="button" class="'+cls+'" '+(open?'data-act="jump-wave" data-id="'+i+'"':'disabled')+' title="Fala '+(i+1)+(i===19?' · Boss':'')+(open?' · Kliknij, aby przejść':' · Zablokowana')+'">'+(i===19?'♜':i+1)+'</button>';
+    return '<button type="button" class="'+cls+'" '+(open?'data-act="jump-wave" data-id="'+i+'"':'disabled')+' title="'+(s.stage+1)+'-'+(i+1)+(i===19?' · Boss':'')+(open?' · Przejdź':' · Zablokowany')+'">'+(i===19?'👑':i+1)+'</button>';
   }).join('');
-  $('speed').textContent='×'+s.speed;
+  if($('speed'))$('speed').textContent='×'+s.speed;
   $('team-count').textContent=s.team.length+' / '+s.slots;
   renderHudQuests();
   updateNavBadges();
@@ -167,29 +272,106 @@ function renderTeam(){
   paintPortraits($('team-cards'));updateHp();
 }
 let lastTutKey='';
+function clearTutorialSpotlight(){
+  document.querySelectorAll('.tut-highlight').forEach(el=>el.classList.remove('tut-highlight'));
+  document.body.classList.remove('tut-lock');
+  if($('tut-scrim'))$('tut-scrim').hidden=true;
+  if($('tut-arrow'))$('tut-arrow').hidden=true;
+}
+function positionTutorialArrow(el,hint){
+  const arr=$('tut-arrow');if(!arr)return;
+  if(!el){arr.hidden=true;return;}
+  const r=el.getBoundingClientRect();
+  if(r.width<=0||r.height<=0){arr.hidden=true;return;}
+  const cx=Math.max(54,Math.min(window.innerWidth-54,r.left+r.width/2));
+  const placeBelow=r.top<110;
+  arr.hidden=false;
+  arr.classList.toggle('point-up',placeBelow);
+  arr.classList.toggle('point-down',!placeBelow);
+  arr.style.left=Math.round(cx)+'px';
+  arr.style.top=Math.round(placeBelow?(r.bottom+10):(r.top-10))+'px';
+  const arrowSvg=placeBelow
+    ?'<svg viewBox="0 0 36 40" aria-hidden="true"><path d="M18 3 L33 20 H23 V37 H13 V20 H3 Z" fill="#ffe259" stroke="#16181f" stroke-width="3.2" stroke-linejoin="round"/></svg>'
+    :'<svg viewBox="0 0 36 40" aria-hidden="true"><path d="M13 3 H23 V20 H33 L18 37 L3 20 H13 Z" fill="#ffe259" stroke="#16181f" stroke-width="3.2" stroke-linejoin="round"/></svg>';
+  const tag='<span class="tut-arrow-tag">'+esc(hint||'Kliknij tutaj!')+'</span>';
+  arr.innerHTML=placeBelow?(arrowSvg+tag):(tag+arrowSvg);
+}
+function applyTutorialSpotlight(selector,hint){
+  const scrim=$('tut-scrim');
+  if(!selector||s.tutorialDone||!s.nameSet){clearTutorialSpotlight();return;}
+  const el=document.querySelector(selector);
+  if(!el||el.hidden||el.offsetParent===null){clearTutorialSpotlight();return;}
+  document.querySelectorAll('.tut-highlight').forEach(x=>{if(x!==el)x.classList.remove('tut-highlight');});
+  el.classList.add('tut-highlight');
+  document.body.classList.add('tut-lock');
+  if(scrim)scrim.hidden=false;
+  positionTutorialArrow(el,hint);
+}
+function renderNickGate(){
+  const host=$('nick-gate');if(!host)return;
+  if(s.nameSet){host.hidden=true;return;}
+  host.hidden=false;
+  const curAv=s.avatar||'hero:0';
+  const picks=[...SP.heroes.slice(0,6).map((h,i)=>({id:'hero:'+i,label:h.name})),...AVATAR_EMBLEMS.slice(0,2)];
+  host.innerHTML=
+    '<div class="ng-card">'+
+      '<div class="ng-crest">⚔</div>'+
+      '<h2>Witaj w Królestwie SPidler!</h2>'+
+      '<p>Ustaw swój nick oraz awatar, aby rozpocząć wyprawę.</p>'+
+      '<input id="nick-gate-input" maxlength="24" autocomplete="off" placeholder="Wpisz swój nick (min. 2 znaki)..." value="'+(s.name&&s.name!=='Podróżnik'?esc(s.name):'')+'">'+
+      '<div id="nick-gate-err" class="ng-err"></div>'+
+      '<div class="ng-av-label">Wybierz awatar:</div>'+
+      '<div class="ng-avatars">'+picks.map(av=>
+        '<button type="button" class="avatar-opt '+(curAv===av.id?'active':'')+'" data-act="nick-gate-avatar" data-id="'+av.id+'"><canvas width="80" height="80" data-avatar="'+av.id+'"></canvas><small>'+esc(av.label)+'</small></button>'
+      ).join('')+'</div>'+
+      '<button type="button" class="primary ng-submit" data-act="nick-gate-confirm">Rozpocznij grę ⚔</button>'+
+    '</div>';
+  paintAvatars(host);
+  const inp=$('nick-gate-input');
+  if(inp){
+    inp.focus();
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter')submitNickGate();});
+  }
+}
+function submitNickGate(){
+  const inp=$('nick-gate-input'),err=$('nick-gate-err');
+  const val=(inp?.value||'').trim().slice(0,24);
+  if(val.length<2){if(err)err.textContent='Nick musi mieć co najmniej 2 znaki.';inp?.focus();return;}
+  if(val.toLowerCase()==='podróżnik'){if(err)err.textContent='Wybierz własny, unikalny nick.';inp?.focus();return;}
+  s.name=val;s.nameSet=true;
+  save();renderNickGate();hud();syncRank(true);lastTutKey='';renderTutorial();
+  toast('Witaj, '+s.name+'!');
+}
 function renderTutorial(){
   const host=$('tutorial-bar');if(!host)return;
-  if(s.tutorialDone||current==='ArenaFight'){host.hidden=true;return;}
+  if(!s.nameSet||s.tutorialDone||current==='ArenaFight'){host.hidden=true;clearTutorialSpotlight();return;}
   let step=s.tutorialStep||0;
-  if(step===1&&SpCore.isUnlocked(s,'Ekwipunek'))step=2;
-  if(step===3&&(s.unlocked||0)>=1)step=4;
-  if(step===4&&(s.unlocked||0)>=2)step=5;
+  if(step===3&&SpCore.isUnlocked(s,'Ekwipunek'))step=4;
   s.tutorialStep=step;
-  const msgs=[
-    {txt:'Samouczek 1/5: Otwórz <b>Drużynę</b> i ustaw bohatera na zielonej mapie formacji!',btn:'Drużyna ↗',act:'tut-team'},
-    {txt:'Samouczek 2/5: Pokonaj przeciwników i osiągnij <b>Falę 4</b>, aby odblokować Ekwipunek!',btn:'',act:''},
-    {txt:'Samouczek 3/5: Odblokowano <b>Ekwipunek</b>! Otwórz go i załóż pierwszy przedmiot.',btn:'Ekwipunek ↗',act:'tut-equip'},
-    {txt:'Samouczek 4/5: Osiągnij <b>Lokację 2</b>, aby odblokować <b>Skrzynki</b> i <b>Mapę</b>!',btn:'',act:''},
-    {txt:'Samouczek 5/5: Osiągnij <b>Lokację 3</b>, aby odblokować swoją warowną <b>Wioskę</b>!',btn:'',act:''},
-    {txt:'🎉 Samouczek ukończony! Dalej odblokujesz Przywołańców, Arenę PvP i Ranking.',btn:'Super!',act:'tut-done'},
+  const defs=[
+    {title:'Otwórz Drużynę',desc:'Kliknij podświetloną ikonę hełmu na dole, aby zobaczyć swoich bohaterów.',sel:'button[data-nav-name="Drużyna"]',hint:'Kliknij Drużynę'},
+    {title:'Ustaw formację',desc:'Przeciągnij bohatera (lub kliknij miejsce) na podświetlonej mapie — wojownicy z przodu, magowie i łucznicy z tyłu.',sel:current==='Drużyna'?'#formation-field':'button[data-nav-name="Drużyna"]',hint:current==='Drużyna'?'Przeciągnij bohatera':'Otwórz Drużynę'},
+    {title:'Wróć do walki',desc:'Formacja zapisana! Zamknij okno przyciskiem ✕, aby wrócić na pole bitwy.',sel:current==='Drużyna'?'#close-view':null,hint:'Zamknij okno'},
+    {title:'Pokonaj pierwsze etapy',desc:'Obserwuj walkę i dojdź do etapu <b>1-4</b>, aby odblokować <b>Ekwipunek</b>!',sel:null,hint:''},
+    {title:'Otwórz Drużynę',desc:'Odblokowano Ekwipunek! Otwórz Drużynę i kliknij bohatera, aby założyć mu przedmioty.',sel:current==='Drużyna'?'button[data-act="hero-equip"]':'button[data-nav-name="Drużyna"]',hint:current==='Drużyna'?'Kliknij Ekwipunek bohatera':'Otwórz Drużynę'},
+    {title:'Ekwipunek bohatera',desc:'Tutaj zakładasz przedmioty wybranemu bohaterowi! Zamknij okno lub kliknij Wróć.',sel:current==='Ekwipunek'?'button[data-act="switch-pe"]':'button[data-nav-name="Drużyna"]',hint:'Wróć do Drużyny'},
   ];
-  const m=msgs[Math.min(msgs.length-1,step)];
-  const key=step+':'+m.txt;
-  if(key===lastTutKey&&!host.hidden)return;lastTutKey=key;
+  const d=defs[Math.min(defs.length-1,step)];
+  const key=step+':'+current+':'+(d.sel||'');
   host.hidden=false;
-  host.innerHTML='<span class="tut-ico">🧭</span><span class="tut-txt">'+m.txt+'</span>'+
-    (m.btn?'<button class="tut-btn" data-act="'+m.act+'">'+m.btn+'</button>':'')+
-    '<button class="tut-skip" data-act="tut-done" title="Pomiń samouczek">✕</button>';
+  if(key!==lastTutKey){
+    lastTutKey=key;
+    const pct=Math.round(((step+1)/defs.length)*100);
+    host.innerHTML=
+      '<div class="tut-ico">🧭</div>'+
+      '<div class="tut-content">'+
+        '<div class="tut-head"><span class="tut-step-pill">KROK '+(step+1)+' / '+defs.length+'</span><b>'+d.title+'</b></div>'+
+        '<div class="tut-desc">'+d.desc+'</div>'+
+        '<div class="tut-prog"><i style="width:'+pct+'%"></i></div>'+
+      '</div>'+
+      '<button type="button" class="tut-skip-btn tut-skip" data-act="tut-done" title="Pomiń samouczek">Pomiń ✕</button>';
+  }
+  applyTutorialSpotlight(d.sel,d.hint);
 }
 function updateHp(){document.querySelectorAll('[data-hp]').forEach(el=>{
   const id=Number(el.dataset.hp),hp=s.battle?.hp[id]??SpCore.heroMax(s,id);
@@ -302,8 +484,6 @@ function draw(){
   const vHeroPos=id=>{const p=heroPos(id);return {x:p.x,y:spreadY(p.y)};};
   const vEnemyPos=(j,isBoss)=>{const p=enemyPos(j,isBoss);return {x:p.x,y:spreadY(p.y),scale:p.scale};};
   if(topHeroes){
-    const livingHeroes=s.team.filter(id=>!b||b.hp[id]>0).map(id=>vHeroPos(id));
-    SpTopHeroes.drawTeamRing(ctx,livingHeroes,t);
     if(boss&&b&&b.enemies[0]>0&&(b.field?.spawnDelay?.[0]||0)<=0){
       const bp=vEnemyPos(0,true);
       SpTopHeroes.drawBossRing(ctx,bp.x,bp.y,t,b.bossWindup||0);
@@ -384,6 +564,17 @@ function draw(){
       ctx.fillStyle=kind==='healer'?'#7ce4a2':'#d57587';ctx.fillRect(p.x-w/2+1,y+1,(w-2)*hp/(kind==='healer'?b.max*.65:b.max),3);
     }});
   });
+  // Interleave attack/skill VFX on the exact same Y-depth layer as heroes & enemies so skills never cover up enemies!
+  if(topHeroes&&!is3d){
+    active.forEach(e=>{
+      if(e.type!=='attack')return;
+      const p=Math.max(0,1-e.life/e.duration);
+      const source=vHeroPos(e.hero),targets=e.targets||[0];
+      const points=targets.map(j=>vEnemyPos(j,boss)),pos=points[0];
+      const yLayer=(pos?pos.y:source.y)-3;
+      actors.push({y:yLayer,draw:()=>SpTopHeroes.drawSkillFx(ctx,e,p,source,points)});
+    });
+  }
   if(!is3d)actors.sort((a,z)=>a.y-z.y).forEach(a=>a.draw());
   if(!topHeroes&&b?.bossWindup>0){
     const p=enemyPos(0,true);
@@ -395,7 +586,7 @@ function draw(){
       SpTopHeroes.drawEnemySummon(ctx,925-si*64,230+si*65,si,t);
     }
   }
-  active.forEach(e=>{
+  active.forEach((e,eIdx)=>{
     const p=Math.max(0,1-e.life/e.duration);
     if(e.type==='attack'){
       const source=vHeroPos(e.hero),x=source.x,targets=e.targets||[0];
@@ -403,9 +594,7 @@ function draw(){
       const center=points.length>1?{x:points.reduce((n,q)=>n+q.x,0)/points.length,y:points.reduce((n,q)=>n+q.y,0)/points.length}:pos;
       const local=['melee','spin','fury','quake','rupture'].includes(e.fx);
       const effectPos=local?{x:source.x,y:source.y-(e.fx==='spin'||e.fx==='fury'?15:0)}:{x:center.x,y:center.y-18};
-      if(topHeroes){
-        SpTopHeroes.drawSkillFx(ctx,e,p,source,points);
-      }else{
+      if(!topHeroes){
         SpArt.spell(ctx,effectPos.x,effectPos.y,p,e.fx,e.color,x+22,source.y-46);
         if(targets.length>1&&p>.35){
           SpArt.impacts(ctx,points.map(q=>[q.x,q.y]),(p-.35)/.65,e.fx,e.color);
@@ -454,6 +643,31 @@ function draw(){
         ctx.beginPath();ctx.arc(sx,sy,Math.max(0.8,5.5*(1-p)),0,Math.PI*2);ctx.fill();
       }
       ctx.restore();
+    }else if(e.type==='teamBuff'){
+      const lbl=e.buffKind==='atk'?'+ATK!':e.buffKind==='def'?'+DEF!':e.buffKind==='haste'?'+SZYBKOŚĆ!':'+AURA!';
+      const col=e.color||'#ffe270';
+      s.team.forEach(id=>{
+        if(b&&b.hp[id]<=0)return;
+        const hp=vHeroPos(id);
+        ctx.save();ctx.globalAlpha=Math.max(0,1-p);
+        ctx.strokeStyle=col;ctx.lineWidth=3.5*(1-p)+1;
+        ctx.beginPath();ctx.ellipse(hp.x,hp.y-4,18+p*34,7+p*13,0,0,Math.PI*2);ctx.stroke();
+        if(id===e.hero)SpTopHeroes.drawDamageText(ctx,hp.x,hp.y-48-p*24,lbl,col);
+        ctx.restore();
+      });
+    }else if(e.type==='minionSpawn'){
+      const sy=spreadY(e.y);
+      ctx.save();ctx.globalAlpha=Math.max(0,1-p);
+      ctx.strokeStyle=e.color||'#c96bff';ctx.lineWidth=3.5*(1-p)+1;
+      ctx.beginPath();ctx.ellipse(e.x,sy,12+p*28,5+p*10,0,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
+    }else if(e.type==='minionHit'){
+      const sy=spreadY(e.y);
+      ctx.save();ctx.globalAlpha=Math.max(0,1-p);
+      ctx.strokeStyle=e.color||'#c96bff';ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(e.x-14,sy-26);ctx.lineTo(e.x+14,sy-10);ctx.stroke();
+      if(p>0.25)SpTopHeroes.drawMapleDamage(ctx,e.x,sy-64-p*24,String(e.damage),{style:'normal',p:(p-0.25)/0.75,scale:0.74,alpha:0.75});
+      ctx.restore();
     }else if(e.type==='waveHeal'){
       s.team.forEach(id=>{
         const hp=vHeroPos(id);
@@ -486,25 +700,65 @@ function draw(){
     }else if(e.type==='quake'){
       SpArt.spell(ctx,480,320,p,'rupture','#ff9d63',780,300);
     }
-    if((topHeroes&&e.type==='attack'?p>.58:p>.45)&&['attack','enemy','heal'].includes(e.type)){
-      const pos=e.type==='attack'?vEnemyPos((e.targets||[0])[0],boss):vHeroPos(e.hero);
-      const text=(e.type==='heal'?'+':topHeroes?'':'−')+(e.amount??e.damage);
-      if(topHeroes){
-        SpTopHeroes.drawDamageText(ctx,pos.x,pos.y-44-p*20,text,e.type==='heal'?'#7dff8a':e.type==='enemy'?'#ff7878':'#fff394');
+    if((topHeroes&&e.type==='attack'?p>.34:p>.42)&&['attack','enemy','heal'].includes(e.type)){
+      const baseStart=topHeroes&&e.type==='attack'?.34:.42;
+      const dp=Math.max(0,Math.min(1,(p-baseStart)/(1-baseStart)));
+      if(topHeroes&&e.type==='attack'){
+        const hitList=(e.targets||[0]).slice(0,3);
+        const lines=Array.isArray(e.hitLines)&&e.hitLines.length?e.hitLines:[{dmg:e.damage,crit:!!(e.skill||e.combo)}];
+        const staggerSpan=Math.min(0.45,lines.length*0.055);
+        hitList.forEach((tid,ti)=>{
+          const pos=vEnemyPos(tid,boss);
+          const ox=(ti===0?0:(ti%2?-14:14))+((eIdx%3)-1)*10;
+          lines.forEach((ln,li)=>{
+            const lStart=lines.length>1?(li/(lines.length-1))*staggerSpan:0;
+            if(dp<lStart)return;
+            const lp=Math.min(1,(dp-lStart)/Math.max(0.28,1-lStart));
+            const st=(ln.crit||e.combo)?'crit':'normal';
+            const sc=(ti===0?0.96:0.80)*(lines.length>=7?0.86:1);
+            SpTopHeroes.drawMapleDamage(ctx,pos.x+ox+((li%2)?-4:4),pos.y-68-li*19-lp*26,String(ln.dmg),{style:st,p:lp,scale:sc,alpha:0.76});
+          });
+        });
       }else{
-        ctx.font='bold 15px Georgia';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#21192b';
-        ctx.strokeText(text,pos.x,pos.y-38-p*12);ctx.fillStyle=e.type==='heal'?'#9df4ad':e.type==='enemy'?'#ff9295':'#ffe3a1';ctx.fillText(text,pos.x,pos.y-38-p*12);
+        const stackY=(eIdx%4)*16;
+        const pos=e.type==='attack'?vEnemyPos((e.targets||[0])[0],boss):vHeroPos(e.hero);
+        const text=(e.type==='heal'?'+':topHeroes?'':'−')+(e.amount??e.damage);
+        if(topHeroes){
+          SpTopHeroes.drawMapleDamage(ctx,pos.x,pos.y-66-stackY*0.6-dp*24,text,{style:e.type==='heal'?'heal':'enemy',p:dp,alpha:0.78});
+        }else{
+          ctx.font='bold 15px Georgia';ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#21192b';
+          ctx.strokeText(text,pos.x,pos.y-38-p*12);ctx.fillStyle=e.type==='heal'?'#9df4ad':e.type==='enemy'?'#ff9295':'#ffe3a1';ctx.fillText(text,pos.x,pos.y-38-p*12);
+        }
       }
     }
   });
+  // Render summoned hero minions (skeletons, wolves, golems, wraiths, imps, spirits)
+  if(b&&b.heroMinions&&b.heroMinions.length){
+    for(const m of b.heroMinions){
+      const my=spreadY(m.y),bob=Math.sin(t*7+m.x*0.05)*3.5;
+      ctx.save();ctx.translate(m.x,my-14+bob);
+      ctx.fillStyle='rgba(10,12,18,0.34)';ctx.beginPath();ctx.ellipse(0,15-bob,12,4.5,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=m.color||'#c96bff';ctx.strokeStyle='#16181f';ctx.lineWidth=2.2;
+      if(m.kind==='golem'){
+        ctx.beginPath();ctx.roundRect(-11,-14,22,22,5);ctx.fill();ctx.stroke();
+      }else if(m.kind==='wolf'){
+        ctx.beginPath();ctx.ellipse(0,-2,13,8,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.beginPath();ctx.moveTo(7,-8);ctx.lineTo(13,-15);ctx.lineTo(14,-5);ctx.closePath();ctx.fill();ctx.stroke();
+      }else{
+        ctx.beginPath();ctx.arc(0,-4,10,0,Math.PI*2);ctx.fill();ctx.stroke();
+      }
+      ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(3,-6,2.2,0,Math.PI*2);ctx.arc(-3,-6,2.2,0,Math.PI*2);ctx.fill();
+      ctx.restore();
+    }
+  }
   ctx.restore();ctx.restore();
 }
 function onEvents(events){
   updateSummonSlots();
   for(const e of events){
-    if(['attack','enemy','heal','enemyHeal','enemySummonHeal','enemySummonDeath','waveHeal','quake','pickup','death'].includes(e.type)){
+    if(['attack','enemy','heal','enemyHeal','enemySummonHeal','enemySummonDeath','waveHeal','teamBuff','minionSpawn','minionHit','quake','pickup','death'].includes(e.type)){
       if(e.type==='enemy'&&effects.filter(x=>x.type==='enemy').length>=18)continue;
-      const duration=e.type==='waveHeal'?1.1:e.type==='enemySummonDeath'?.75:e.type==='death'?.85:e.type==='pickup'?(e.keys?1.05:.4):e.type==='quake'?1.3:e.type==='attack'&&e.skill?1.35:e.type==='attack'?.85:.55;
+      const duration=e.type==='waveHeal'?1.1:e.type==='teamBuff'?1.05:e.type==='minionSpawn'?.65:e.type==='minionHit'?.55:e.type==='enemySummonDeath'?.75:e.type==='death'?.85:e.type==='pickup'?(e.keys?1.05:.4):e.type==='quake'?1.3:e.type==='attack'&&e.skill?1.5:e.type==='attack'?1.05:.55;
       effects.push({...e,life:duration,duration});
     }
     if(e.type==='loot')log('Fala pokonana. Zbieranie łupów.');
@@ -533,31 +787,46 @@ function frame(ts){
     SpCore.villageIncomeTick(s,dt);
     const doneTech=SpCore.checkTechDone(s);
     if(doneTech){toast('Technologia ukończona: '+doneTech.name+'!');log('Ukończono technologię: '+doneTech.name);save();if(current==='Wioska'){renderVillageBar();renderVillageDrawer();}}
+    const doneBlds=SpCore.checkBuildingsDone?SpCore.checkBuildingsDone(s):[];
+    if(doneBlds.length){
+      doneBlds.forEach(b=>{toast('🎉 Zbudowano: '+b.name+' (Lv.'+b.lv+')!');log('Ukończono budowę: '+b.name+' Lv.'+b.lv);});
+      save();nav();hud();
+      if(current==='Wioska'){renderVillageBar();renderVillageDrawer();}
+    }
     if(current==='ArenaFight'&&typeof SpArena!=='undefined'&&arenaMatch){
       const win=SpArena.tickMatch(arenaMatch,step);
       if(win){
-        if(win==='left'){
-          const d=Math.max(18,Math.min(40,Math.round(28+(arenaMatch.opp.rating-(s.arenaRating||1000))*0.06)));
-          const gold=Math.round(120+(s.arenaRating||1000)*0.08);
-          s.arenaRating=(s.arenaRating||1000)+d;s.arenaWins=(s.arenaWins||0)+1;s.gold+=gold;
-          arenaMatch.ratingDelta=d;arenaMatch.rewardGold=gold;
-          toast('Zwycięstwo na Arenie! +'+d+' rank · +'+fmt(gold)+'◈');
-        }else{
-          const d=Math.max(10,Math.min(24,Math.round(16-((arenaMatch.opp.rating-(s.arenaRating||1000))*0.03))));
-          s.arenaRating=Math.max(100,(s.arenaRating||1000)-d);s.arenaLosses=(s.arenaLosses||0)+1;
-          arenaMatch.ratingDelta=-d;arenaMatch.rewardGold=0;
-          toast('Porażka na Arenie! -'+d+' rank');
+        if(!arenaMatch.isReplay){
+          if(win==='left'){
+            const d=Math.max(18,Math.min(40,Math.round(28+(arenaMatch.opp.rating-(s.arenaRating||1000))*0.06)));
+            const gold=Math.round(120+(s.arenaRating||1000)*0.08);
+            s.arenaRating=(s.arenaRating||1000)+d;s.arenaWins=(s.arenaWins||0)+1;s.gold+=gold;
+            arenaMatch.ratingDelta=d;arenaMatch.rewardGold=gold;
+            toast('Zwycięstwo na Arenie! +'+d+' rank · +'+fmt(gold)+'◈');
+          }else{
+            const d=Math.max(10,Math.min(24,Math.round(16-((arenaMatch.opp.rating-(s.arenaRating||1000))*0.03))));
+            s.arenaRating=Math.max(100,(s.arenaRating||1000)-d);s.arenaLosses=(s.arenaLosses||0)+1;
+            arenaMatch.ratingDelta=-d;arenaMatch.rewardGold=0;
+            toast('Porażka na Arenie! -'+d+' rank');
+          }
+          save();hud();
         }
-        save();hud();renderArenaResult();
+        renderArenaResult();
       }
-    }else if(current!=='Wioska'){
+    }else if(current!=='Wioska'&&current!=='Królestwo'&&s.nameSet){
       onEvents(SpCore.tick(s,step));
       effects.forEach(e=>e.life-=dt*s.speed);effects=effects.filter(e=>e.life>0);
     }
     saveTimer+=dt;rankTimer+=dt;
     if(saveTimer>3){saveTimer=0;save();}
     if(rankTimer>20){rankTimer=0;syncRank();}
-    hudTimer+=dt;if(hudTimer>.15){hudTimer=0;updateHp();renderHudQuests();updateNavBadges();renderTutorial();if(current==='ArenaFight')renderArenaHud();if(current==='Wioska'){renderVillageBar();if(s.techResearch)updateTechTimers();}}
+    hudTimer+=dt;if(hudTimer>.15){hudTimer=0;checkKingdomMarches();updateHp();renderHudQuests();updateNavBadges();renderTutorial();if(current==='ArenaFight')renderArenaHud();if(current==='Wioska'){renderVillageBar();if(s.techResearch)updateTechTimers();if(s.buildingTimers&&Object.keys(s.buildingTimers).length)updateBuildingTimers();}if(current==='Koszary'){updateTavernTimer();}}
+    if(current==='Królestwo'&&typeof SpKingdom!=='undefined'&&$('kingdom-canvas')){
+      const bosses=SpKingdom.getActiveBosses(s);
+      SpKingdom.render($('kingdom-canvas'),kingdomVillages,bosses,s.kingdomMarches,kingdomSelectedId,performance.now()/1000);
+      updateKingdomBossRadar(bosses);
+    }
+    if(current==='Wioska'&&villagePlot&&villagePlot!=='tech'){positionVillageDrawer();}
     draw();
   }catch(err){
     console.error(err);
@@ -571,10 +840,29 @@ function itemBox(it,act,selected=false,label=''){
   const r=SP.rarities[it.rarity];
   return '<button class="item-box '+(selected?'selected':'')+'" data-act="'+act+'" data-id="'+esc(it.id)+'" data-tier="'+it.rarity+'" style="--rarity:'+r.color+'" title="'+esc(itemName(it)+' · '+r.label)+'">'+SpArt.itemIcon(it)+(label?'<small>'+label+'</small>':'')+'</button>';
 }
-function statsHtml(stats){return Object.entries(stats).map(([k,v])=>'<div class="stat-line"><span>'+SP.statLabels[k]+'</span><b>+'+v+'</b></div>').join('');}
-function intro(title,desc){return '<h2>'+title+'</h2><p class="view-intro">'+desc+'</p>';}
+const STAT_META={
+  atak:         {color:'#ff7a6b',svg:'<svg viewBox="0 0 24 24"><path d="M19 3l2 2-9.5 9.5 2 2-1.8 1.8-2.4-2.4-3.8 3.8-1.8-1.8 3.8-3.8-2.4-2.4 1.8-1.8 2 2L19 3z" fill="currentColor"/></svg>'},
+  siła:         {color:'#ffb354',svg:'<svg viewBox="0 0 24 24"><path d="M7 4h10l2 4-4 3v9H9v-9L5 8l2-4z" fill="currentColor"/></svg>'},
+  zręczność:    {color:'#67e89a',svg:'<svg viewBox="0 0 24 24"><path d="M20 4C12 4 7 9 5 17l-2 3 3-1c4-1 7-3 9-6-2 0-4-.4-5.5-1.2C14 11 18 8 20 4z" fill="currentColor"/></svg>'},
+  inteligencja: {color:'#c78aff',svg:'<svg viewBox="0 0 24 24"><path d="M12 2l2.6 6.8L22 11l-6.2 3.8L17.4 22 12 17.8 6.6 22l1.6-7.2L2 11l7.4-2.2L12 2z" fill="currentColor"/></svg>'},
+  wytrzymałość: {color:'#ff6e9c',svg:'<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.7-9.4-9.3C1.2 8.2 3.4 4.5 7 4.5c2 0 3.7 1.1 5 2.7 1.3-1.6 3-2.7 5-2.7 3.6 0 5.8 3.7 4.4 7.2C19.5 16.3 12 21 12 21z" fill="currentColor"/></svg>'},
+  obrona:       {color:'#66c7ff',svg:'<svg viewBox="0 0 24 24"><path d="M12 2l8 3.4v6.2c0 5-3.4 9.4-8 10.9-4.6-1.5-8-5.9-8-10.9V5.4L12 2z" fill="currentColor"/></svg>'},
+  power:        {color:'#ffd84d',svg:'<svg viewBox="0 0 24 24"><path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z" fill="currentColor"/></svg>'}
+};
+function statIcon(k){
+  const m=STAT_META[k]||STAT_META.power;
+  return '<i class="stat-ico" style="color:'+m.color+'" aria-hidden="true">'+m.svg+'</i>';
+}
+function statsHtml(stats){
+  return '<div class="stat-chips">'+Object.entries(stats).map(([k,v])=>{
+    const m=STAT_META[k]||STAT_META.power;
+    return '<div class="stat-chip" style="--sc:'+m.color+'">'+statIcon(k)+'<span>'+SP.statLabels[k]+'</span><b>+'+v+'</b></div>';
+  }).join('')+'</div>';
+}
+function intro(title,desc){return '<h2>'+title+'</h2>'+(desc?'<p class="view-intro">'+desc+'</p>':'');}
 function renderEquipment(){
-  if(!s.team.includes(selectedHero))selectedHero=s.team[0];
+  const roster=(s.roster&&s.roster.length?s.roster:s.team||[0]);
+  if(!roster.includes(selectedHero))selectedHero=roster[0];
   const gear=SpCore.heroGear(s,selectedHero);
   const slotItems=s.inventory.filter(i=>i.slot===selectedSlot).sort((a,b)=>b.rarity-a.rarity||itemPower(b)-itemPower(a));
   if(!slotItems.some(i=>i.id===selectedItem))selectedItem=gear[selectedSlot]||slotItems.find(i=>!SpCore.findItemOwner(s,i.id))?.id||null;
@@ -588,29 +876,36 @@ function renderEquipment(){
   };
   const totals=SpCore.heroTotals(s,selectedHero);
   const heroObj=SP.heroes[selectedHero];
+  const wingsItem=s.inventory.find(i=>i.id===gear.wings);
   $('view').innerHTML=
-    '<div class="view-head"><h2>Ekwipunek</h2><p class="view-intro">Wybierz bohatera z pola, aby założyć lub zdjąć przedmioty.</p></div>'+
-    '<div class="equip-heroes">'+s.team.map(id=>{
-      const h=SP.heroes[id];
-      return '<button class="equip-hero-tab '+(id===selectedHero?'active':'')+'" data-act="equip-hero" data-id="'+id+'">'+portraitHtml(id)+'<span><b>'+h.name+'</b><small>Lv.'+s.levels[id]+'</small></span></button>';
-    }).join('')+'</div>'+
-    '<div class="equip-layout"><div class="silhouette"><div class="slot-column">'+SP.slots.slice(0,4).map(([k])=>box(k)).join('')+'</div><canvas id="sil-canvas" width="210" height="300"></canvas><div class="slot-column">'+SP.slots.slice(4).map(([k])=>box(k)).join('')+'</div></div>'+
-    '<div class="equip-right">'+(selected?'<div class="item-detail" style="--rarity:'+SP.rarities[selected.rarity].color+'"><div class="eyebrow">'+SP.rarities[selected.rarity].label+' · '+SP.slots.find(([k])=>k===selected.slot)[1]+'</div><h3>'+itemName(selected)+'</h3>'+statsHtml(selected.stats)+'<div class="stat-line"><span>Moc przedmiotu</span><b>'+itemPower(selected)+'</b></div><div class="section-line">'+
+    '<div class="equip-single-head">'+
+      '<button type="button" class="equip-back-btn" data-act="switch-pe" data-id="Drużyna">← Drużyna</button>'+
+      '<div class="equip-single-hero">'+portraitHtml(selectedHero)+'<div><h2>'+esc(heroObj.name)+'</h2><small>'+esc(heroObj.role+' · '+heroObj.sub)+' · Lv.'+s.levels[selectedHero]+'</small></div></div>'+
+    '</div>'+
+    '<div class="equip-layout"><div class="silhouette"><div class="slot-column">'+SP.slots.slice(0,4).map(([k])=>box(k)).join('')+'</div><div class="sil-center"><canvas id="sil-canvas" width="210" height="250"></canvas><div class="wings-slot-wrap">'+box('wings')+'</div></div><div class="slot-column">'+SP.slots.slice(4,8).map(([k])=>box(k)).join('')+'</div></div>'+
+    '<div class="equip-right">'+(selected?'<div class="item-detail" style="--rarity:'+SP.rarities[selected.rarity].color+'"><div class="item-detail-head"><div class="eyebrow">'+SP.rarities[selected.rarity].label+' · '+SP.slots.find(([k])=>k===selected.slot)[1]+'</div><span class="item-cp-pill">'+statIcon('power')+'<b>'+itemPower(selected)+'</b></span></div><h3>'+itemName(selected)+'</h3>'+statsHtml(selected.stats)+'<div class="section-line">'+
       (selectedOwner&&selectedOwner.hero===selectedHero?
-        '<button data-act="unequip" data-id="'+selected.slot+'">Zdejmij</button>':
-        '<button class="primary" data-act="equip" data-id="'+esc(selected.id)+'">Załóż na '+heroObj.name+'</button><button data-act="salvage" data-id="'+esc(selected.id)+'">Rozłóż</button>')+
-      (selectedOwner&&selectedOwner.hero!==selectedHero?'<small class="muted">Założony: '+SP.heroes[selectedOwner.hero].name+'</small>':'')+
-      '</div></div>':'<div class="item-detail"><p class="muted">Brak przedmiotów w tym slocie. Zdobądź je w walce lub wytwórz w Rzemiośle.</p></div>')+
-    '<div class="info-box bag-box"><h3>Schowek · '+SP.slots.find(([k])=>k===selectedSlot)[1]+' ('+slotItems.length+')</h3><div class="bag-scroll"><div class="bag-grid">'+slotItems.map(it=>{
+        '<button data-act="unequip" data-id="'+selected.slot+'">↩ Zdejmij</button>':
+        '<button class="primary" data-act="equip" data-id="'+esc(selected.id)+'">✓ Załóż</button><button data-act="salvage" data-id="'+esc(selected.id)+'">♻ Rozłóż</button>')+
+      (selectedOwner&&selectedOwner.hero!==selectedHero?'<small class="muted">👤 '+SP.heroes[selectedOwner.hero].name+'</small>':'')+
+      '</div></div>':'<div class="item-detail"><p class="muted">Brak przedmiotu · otwórz Skrzynki</p></div>')+
+    '<div class="info-box bag-box"><h3>📦 '+SP.slots.find(([k])=>k===selectedSlot)[1]+' ('+slotItems.length+')</h3><div class="bag-scroll"><div class="bag-grid">'+slotItems.map(it=>{
       const own=SpCore.findItemOwner(s,it.id);
       const tag=own?SP.heroes[own.hero].name:SP.rarities[it.rarity].label;
       return itemBox(it,'inspect',it.id===selectedItem,tag);
     }).join('')+'</div></div></div></div></div>'+
-    '<div class="totals-strip"><b>'+heroObj.name+':</b>'+Object.entries(totals).map(([k,v])=>'<span>'+SP.statLabels[k]+'<b>+'+v+'</b></span>').join('')+'</div>';
+    '<div class="totals-strip"><b class="totals-hero">'+heroObj.name+'</b>'+Object.entries(totals).map(([k,v])=>'<span class="total-pill" title="'+SP.statLabels[k]+'">'+statIcon(k)+'<small>'+SP.statLabels[k]+'</small><b>+'+v+'</b></span>').join('')+'</div>';
   paintPortraits($('view'));
-  const cv=$('sil-canvas'),c=cv.getContext('2d');c.clearRect(0,0,210,300);
-  if(USE_TOP_HEROES&&typeof SpTopHeroes!=='undefined')SpTopHeroes.drawHero(c,105,274,heroObj,0,'ash',1.75,0,0,false,0);
-  else SpArt.hero(c,105,287,heroObj,0,2.1);
+  const cv=$('sil-canvas'),c=cv.getContext('2d');c.clearRect(0,0,210,250);
+  if(wingsItem){
+    const wCol=SP.rarities[wingsItem.rarity]?.color||'#ffd84d';
+    c.save();c.translate(105,155);c.fillStyle=wCol+'cc';c.strokeStyle='#16181f';c.lineWidth=2.6;
+    c.beginPath();c.moveTo(-6,0);c.quadraticCurveTo(-58,-48,-84,-24);c.quadraticCurveTo(-68,10,-46,24);c.quadraticCurveTo(-24,18,-6,12);c.closePath();c.fill();c.stroke();
+    c.beginPath();c.moveTo(6,0);c.quadraticCurveTo(58,-48,84,-24);c.quadraticCurveTo(68,10,46,24);c.quadraticCurveTo(24,18,6,12);c.closePath();c.fill();c.stroke();
+    c.restore();
+  }
+  if(USE_TOP_HEROES&&typeof SpTopHeroes!=='undefined')SpTopHeroes.drawHero(c,105,228,heroObj,0,'ash',1.62,0,0,false,0);
+  else SpArt.hero(c,105,240,heroObj,0,1.9);
 }
 function paintFormationMap(cv){
   if(!cv)return;
@@ -753,8 +1048,8 @@ function renderParty(){
   $('view').innerHTML='<div class="party-head"><div><h2>Drużyna · '+s.team.length+' / '+s.slots+'</h2></div>'+
     '<div class="party-slot-bar">'+(next?'<span>Kolejne miejsce: lok. '+next.stage+' · '+fmt(next.cost)+' ◈</span><button class="primary" data-act="slot-buy" '+(s.unlocked+1<next.stage||s.gold<next.cost?'disabled':'')+'>Kup miejsce</button>':'<span class="muted">Wszystkie miejsca odblokowane</span>')+'</div></div>'+
     '<div class="formation-box">'+
-      '<div class="formation-meta"><div><b>Ustawienie startowe na polu</b><small>Przeciągnij bohatera na wybrane miejsce (albo kliknij). Pozycja działa od początku/końca etapu.</small></div>'+
-      '<div class="formation-legend"><span>🏹 Tył: dystans</span><span>🛡 Przód: tanki</span><span class="enemy-dir">⚔ Wróg z prawej →</span></div></div>'+
+      '<div class="formation-meta"><b>⚔ Formacja startowa</b>'+
+      '<div class="formation-legend"><span>✋ Przeciągnij</span><span>🏹 Tył</span><span>🛡 Przód</span><span class="enemy-dir">⚔ Wróg →</span></div></div>'+
       '<div class="formation-field" id="formation-field"><canvas id="formation-bg" class="formation-bg" width="900" height="220" aria-hidden="true"></canvas>'+s.team.map(id=>{
         const p=s.formation?.[id]||SpField.heroHomeFor(s.team,id);
         const rar=SpCore.heroAuraRarity?SpCore.heroAuraRarity(s,id):(SP.heroes[id]?.rarity||0);
@@ -768,29 +1063,59 @@ function renderParty(){
       const owned=s.roster.includes(id),inTeam=s.team.includes(id),level=s.levels[id],cost=SpCore.upgradeCost(s,id);
       const rar=SpCore.heroAuraRarity?SpCore.heroAuraRarity(s,id):(h.rarity||0);
       const rObj=SP.rarities[rar]||SP.rarities[0];
+      const ht=owned?SpCore.heroTotals(s,id):null;
       return '<article class="party-card '+(inTeam?'in-team':'')+' '+(!owned?'locked':'')+'" data-tier="'+rar+'" style="--rarity:'+rObj.color+'">'+
-        '<div class="party-card-top">'+portraitHtml(id)+'<div class="party-meta"><b>'+h.name+'<span>Lv.'+level+'</span></b><div class="party-tags"><em class="party-rarity">'+rObj.label+'</em>'+(inTeam?'<i class="party-in-badge">Na polu</i>':'')+'</div><small>'+h.sub+'</small>'+
-        (owned?'<small style="color:#ffd870">Awans tylko za złoto</small>':'<small>Zablokowany</small>')+'</div></div>'+
+        '<div class="party-card-top'+(owned?' clickable-hero':'')+'" '+(owned?'data-act="hero-equip" data-id="'+id+'" title="Kliknij, aby otworzyć ekwipunek"':'')+'>'+portraitHtml(id)+'<div class="party-meta"><b>'+h.name+'<span>Lv.'+level+'</span></b><div class="party-tags"><em class="party-rarity">'+rObj.label+'</em>'+(inTeam?'<i class="party-in-badge">Na polu</i>':'')+'</div><small>'+h.sub+'</small>'+
+        (owned?'<div class="party-mini-stats"><span>'+statIcon('atak')+'<b>'+fmt((ht.atak||0)+level*6)+'</b></span><span>'+statIcon('obrona')+'<b>'+fmt((ht.obrona||0)+level*4)+'</b></span></div>':'<small>🍺 Karczma</small>')+'</div></div>'+
         '<div class="party-skills">'+SpWorld.skills(id).map((a,j)=>
-          '<div class="party-skill '+(level<a.level?'locked':'')+'" title="'+esc(a.name+' · Lv.'+a.level+' · '+(a.targets>1?'AoE':'1 cel')+' · '+a.mana+' many · CD '+a.cooldown+' s')+'">'+
+          '<div class="party-skill '+(level<a.level?'locked':'')+'" title="'+esc(a.name+' · Lv.'+a.level+' · '+(a.hits||4)+' trafień · '+(a.targets>1?'AoE':'1 cel')+' · '+a.mana+' many · CD '+a.cooldown+' s')+'">'+
           SpArt.skillIcon(a.fx,h.color)+'<small>'+a.level+'</small></div>'
         ).join('')+'</div>'+
         '<div class="party-actions">'+(owned?
           (inTeam?'<button data-act="remove" data-id="'+id+'" '+(s.team.length<=1?'disabled':'')+'>Zdejmij</button>':
             '<button data-act="add" data-id="'+id+'" '+(s.team.length>=s.slots?'disabled':'')+'>Wystaw</button>')+
+          '<button data-act="hero-equip" data-id="'+id+'" title="Ekwipunek bohatera">🎒</button>'+
           '<button class="primary" data-act="level" data-id="'+id+'" '+(s.gold<cost?'disabled':'')+'>Awans '+cost+'◈</button>':
-          '<button class="full primary" data-act="go-barracks" data-id="'+id+'">Koszary ↗ (🗝 1)</button>')+'</div></article>';
+          '<button class="full primary" data-act="go-barracks" data-id="'+id+'">🍺 Karczma ↗</button>')+'</div></article>';
     }).join('')+'</div>';paintPortraits($('view'));paintFormationMap($('formation-bg'));
 }
+function paintSummonPreviews(root){
+  if(!root||typeof SpTopHeroes==='undefined')return;
+  root.querySelectorAll('canvas[data-summon-id]').forEach(cv=>{
+    const id=Number(cv.dataset.summonId);
+    const c=cv.getContext('2d');c.clearRect(0,0,cv.width,cv.height);
+    SpTopHeroes.drawSummon(c,cv.width/2,cv.height/2+2,id,1.2,1.65);
+  });
+}
 function renderSummons(){
-  $('view').innerHTML=intro('Przywołańce','Odblokuj duchy i umieść je na polu walki. W czasie starcia automatycznie leczą rannych.')+
-    '<div class="stack">'+SP.summons.map((h,i)=>{
+  $('view').innerHTML=
+    '<div class="view-head"><h2>'+resIcon('essence',true)+' Przywołańce</h2><span class="badge">Na polu: '+s.placed.length+' / '+s.summonSlots+'</span></div>'+
+    '<div class="summon-grid">'+SP.summons.map((h,i)=>{
       const owned=s.ownedSummons.includes(i),placed=s.placed.includes(i);
-      return '<div class="roster-row"><div class="row-person"><span style="color:'+h.color+';font-size:30px">✧</span><div><b>'+h.name+'</b><small>Lokacja '+h.stage+' · Leczenie '+h.heal+' co 1 s</small></div></div>'+
-        (owned?'<button data-act="place" data-id="'+i+'" '+(!placed&&s.placed.length>=s.summonSlots?'disabled':'')+'>'+(placed?'Usuń z pola':'Umieść')+'</button>':
-        '<button data-act="summon-buy" data-id="'+i+'" '+(s.unlocked+1<h.stage||s.gold<h.cost?'disabled':'')+'>Kup · '+h.cost+' ◈</button>')+'</div>';
-    }).join('')+'</div><div class="section-line"><h3>Miejsca na polu</h3><span class="badge">'+s.placed.length+' / '+s.summonSlots+'</span></div>'+
-    '<p class="muted">Miejsca odblokowują się wraz z lokacjami 2, 4 i 6.</p>';
+      const lv=s.summonLevels?.[i]||1;
+      const scale=1+(lv-1)*0.22;
+      const rObj=SP.rarities[h.rarity||1]||SP.rarities[1];
+      const uc=SpCore.summonUpgradeCost?SpCore.summonUpgradeCost(s,i):{gold:140,essence:3};
+      const canUp=owned&&s.gold>=uc.gold&&(s.essence||0)>=uc.essence;
+      return '<article class="summon-card '+(placed?'placed':'')+' '+(!owned?'locked':'')+'" style="--rarity:'+rObj.color+'">'+
+        '<div class="sm-top">'+
+          '<div class="sm-art"><canvas width="88" height="88" data-summon-id="'+i+'"></canvas></div>'+
+          '<div class="sm-info"><b>'+esc(h.name)+(owned?' <span>Lv.'+lv+'</span>':'')+'</b>'+
+          '<div class="sm-tags"><em class="party-rarity" style="--rarity:'+rObj.color+'">'+rObj.label+'</em><small>'+esc(h.role||'Duch')+'</small></div>'+
+          '<p>'+esc(h.desc||'')+'</p>'+
+          '<div class="sm-stats">'+
+            (h.heal?'<span>💚 +'+Math.round(h.heal*scale)+'/s</span>':'')+
+            (h.dmg?'<span>'+resIcon('sword')+' '+Math.round(h.dmg*scale)+'</span>':'')+
+            (!owned?'<span>🗺 Lok.'+h.stage+'</span>':'')+
+          '</div></div>'+
+        '</div>'+
+        '<div class="sm-actions">'+(owned?
+          '<button data-act="place" data-id="'+i+'" '+(!placed&&s.placed.length>=s.summonSlots?'disabled':'')+'>'+(placed?'↩ Zdejmij':'✓ Wystaw')+'</button>'+
+          '<button class="primary" data-act="summon-up" data-id="'+i+'" '+(!canUp?'disabled':'')+'>'+resIcon('up')+' '+fmt(uc.gold)+' '+resIcon('gold')+' · '+uc.essence+' '+resIcon('essence')+'</button>':
+          '<button class="primary full" data-act="summon-buy" data-id="'+i+'" '+(s.unlocked+1<h.stage||s.gold<h.cost?'disabled':'')+'>Odblokuj · '+fmt(h.cost)+' '+resIcon('gold')+'</button>')+
+        '</div></article>';
+    }).join('')+'</div>';
+  paintSummonPreviews($('view'));
 }
 function chestSvg(tier,open=false){
   const p=tier==='gold'?{body:'#e09a28',hi:'#ffe16e',band:'#fff0a6',lock:'#ff5e4d'}:
@@ -828,16 +1153,16 @@ function renderCraft(){
           '<div class="cr-badge">'+r.label+'</div>'+
           '<div class="cr-icon">'+SpArt.itemIcon(it)+'</div>'+
           '<h3>'+itemName(it)+'</h3>'+
-          '<div class="cr-stats">'+Object.entries(it.stats).map(([k,v])=>'<span>'+SP.statLabels[k]+' +'+v+'</span>').join('')+'</div>'+
-          '<small>Moc przedmiotu: <b>'+itemPower(it)+'</b></small>'+
+          '<div class="cr-stats">'+Object.entries(it.stats).map(([k,v])=>'<span>'+statIcon(k)+SP.statLabels[k]+' <b>+'+v+'</b></span>').join('')+'</div>'+
+          '<small class="cr-cp">'+statIcon('power')+'<b>'+itemPower(it)+'</b></small>'+
           '<div class="controls"><button class="primary" data-act="chest-close">OK</button>'+
           ((s.keys||0)>=chestReveal.chest.cost?'<button data-act="open-chest" data-id="'+chestReveal.chest.id+'">Otwórz kolejną</button>':'')+'</div>'+
         '</div></div>';
     }
   }
   $('view').innerHTML=
-    '<div class="chest-head"><div><h2>Skrzynki regionów</h2><p class="view-intro">Klucze rzadko wypadają z przeciwników (boss zawsze daje 1 klucz). Wyższy region = lepszy ekwipunek.</p></div>'+
-      '<div class="chest-keys"><span>🗝</span><b>'+fmt(s.keys||0)+'</b><small>kluczy</small></div></div>'+
+    '<div class="chest-head"><div><h2>'+resIcon('chest',true)+' Skrzynki</h2></div>'+
+      '<div class="chest-keys">'+resIcon('key',true)+'<b>'+fmt(s.keys||0)+'</b></div></div>'+
     '<div class="chest-region-bar">'+
       '<button data-act="chest-region" data-id="'+Math.max(0,chestRegion-1)+'" '+(chestRegion<=0?'disabled':'')+'>◀</button>'+
       '<select id="chest-region-select">'+Array.from({length:maxReg+1},(_,i)=>'<option value="'+i+'" '+(i===chestRegion?'selected':'')+'>'+(i+1)+'. '+esc(SpWorld.regions[i][0])+'</option>').join('')+'</select>'+
@@ -851,7 +1176,7 @@ function renderCraft(){
         '<div class="chest-art">'+chestSvg(c.tier,false)+'</div>'+
         '<h3>'+c.name+'</h3>'+
         '<small>Gwarantuje: <b>'+minLabel+'+</b> · Poziom '+(chestRegion*20+c.offset)+'</small>'+
-        '<button class="primary" data-act="open-chest" data-id="'+c.id+'" '+(!can?'disabled':'')+'>Otwórz · 🗝 '+c.cost+'</button></article>';
+        '<button class="primary" data-act="open-chest" data-id="'+c.id+'" '+(!can?'disabled':'')+'>Otwórz · '+resIcon('key')+' '+c.cost+'</button></article>';
     }).join('')+'</div>'+revealHtml;
 }
 let wmapState={scale:0.9,x:0,y:0,inited:false,drag:null};
@@ -983,14 +1308,27 @@ function renderMap(){
   if(!wmapState.inited){wmapState.inited=true;requestAnimationFrame(()=>focusWorldMapZone(curZone,0.92));}
   else applyWorldMapTransform();
 }
-function renderQuests(){
-  $('view').innerHTML=intro('Misje nieskończone','Realizuj cele podczas wyprawy. Po odebraniu nagrody cel rośnie i pojawia się kolejny.')+
+function questsContentHtml(){
+  const st=SpCore.activeStoryQuest?SpCore.activeStoryQuest(s):null;
+  const storyHtml=st?
+    '<div class="story-quest-banner '+(st.ready?'ready':'')+'">'+
+      '<span class="sq-ico">'+st.q.icon+'</span>'+
+      '<div class="sq-body"><em class="hq-main-tag">★ MISJA GŁÓWNA · ODBLOKOWANA FUNKCJA</em><h3>'+esc(st.q.name)+'</h3>'+
+      '<div class="hp-track"><i style="width:'+Math.round(st.ratio*100)+'%"></i></div>'+
+      '<small>Postęp: '+st.prog+' / '+st.goal+' · Nagroda: <b>'+fmt(st.q.gold)+' '+resIcon('gold')+' + '+resIcon('heroKey')+' 1</b></small></div>'+
+      (st.ready?'<button class="primary" data-act="claim-story" data-id="'+st.q.id+'">Odbierz nagrodę</button>':
+        (st.q.go&&st.q.go!=='Wyprawa'?'<button class="primary" data-act="story-go" data-id="'+st.q.go+'">Przejdź ↗</button>':'<button disabled>W trakcie</button>'))+
+    '</div>':'';
+  return storyHtml+
     '<div class="quest-grid">'+SpWorld.quests.map(q=>{
       const tier=s.claims[q.key],goal=SpWorld.goal(q,tier),total=s.progress[q.key],ready=total>=goal;
-      return '<article class="quest-card"><span class="quest-icon">'+q.icon+'</span><h3>'+q.name+'</h3><small>Poziom misji '+(tier+1)+'</small>'+
+      return '<article class="quest-card"><span class="quest-icon">'+q.icon+'</span><h3>'+q.name+'</h3><small>Poziom '+(tier+1)+'</small>'+
         '<div class="hp-track"><i style="width:'+Math.min(100,total/goal*100)+'%"></i></div><b>'+fmt(Math.min(total,goal))+' / '+fmt(goal)+'</b>'+
-        '<button class="primary" data-act="claim" data-id="'+q.key+'" '+(!ready?'disabled':'')+'>Odbierz nagrodę</button></article>';
+        '<button class="primary" data-act="claim" data-id="'+q.key+'" '+(!ready?'disabled':'')+'>Odbierz</button></article>';
     }).join('')+'</div>';
+}
+function renderQuests(){
+  $('view').innerHTML=intro('⚑ Misje','')+questsContentHtml();
 }
 const AVATAR_EMBLEMS=[
   {id:'emblem:crown',label:'Korona',bg1:'#6e4914',bg2:'#261706',accent:'#ffe059'},
@@ -1055,28 +1393,38 @@ let resetPending=false;
 function renderSettings(){
   const cp=SpCore.powerParts(s);
   const curAv=s.avatar||('hero:'+(s.team[0]??0));
-  $('view').innerHTML=intro('Ustawienia','Ustawienia profilu i narzędzia deweloperskie.')+
-    '<div class="info-box"><h3>Profil gracza</h3>'+
-    '<div class="profile-edit"><label for="name-input">Nazwa gracza</label><div class="profile-edit-row"><input id="name-input" maxlength="24" value="'+esc(s.name)+'"><button class="primary" data-act="rename">Zapisz nazwę</button></div></div>'+
-    '<div class="avatar-picker"><label>Awatar profilu</label><div class="avatar-picker-grid">'+avatarChoices().map(av=>
-      '<button type="button" class="avatar-opt '+(curAv===av.id?'active':'')+'" data-act="pick-avatar" data-id="'+av.id+'" title="'+esc(av.label)+'"><canvas width="80" height="80" data-avatar="'+av.id+'"></canvas><small>'+esc(av.label)+'</small></button>'
-    ).join('')+'</div></div>'+
-    '<div class="stat-line"><span>Poziom konta</span><b>'+SpCore.accountLevel(s)+'</b></div>'+
-    '<div class="stat-line"><span>CP · Ekwipunek</span><b>'+fmt(cp.equipment)+'</b></div>'+
-    '<div class="stat-line"><span>CP · Bohaterowie na polu</span><b>'+fmt(cp.heroes)+'</b></div>'+
-    '<div class="stat-line"><span>CP · Przywołańce na polu</span><b>'+fmt(cp.summons)+'</b></div>'+
-    '<div class="stat-line"><span>Łączna moc bojowa</span><b>'+fmt(SpCore.power(s))+'</b></div></div>'+
-    '<div class="craft-box craft-cost"><h3>Narzędzia deweloperskie</h3>'+
-    '<p class="view-intro">Reset usuwa postęp, bohaterów, przedmioty i materiały z tego zapisu.</p>'+
-    (resetPending?'<p>Potwierdź rozpoczęcie od zera.</p><div class="controls"><button class="danger" data-act="reset-confirm">Tak, zresetuj konto</button><button data-act="reset-cancel">Anuluj</button></div>':
-      '<button class="danger" data-act="reset-request">Resetuj konto</button>')+'</div>';
+  $('view').innerHTML=
+    '<div class="profile-panel">'+
+      '<div class="profile-top-card">'+
+        '<canvas class="profile-big-av" width="96" height="96" data-avatar="'+curAv+'"></canvas>'+
+        '<div class="profile-identity">'+
+          '<div class="profile-edit-row"><input id="name-input" maxlength="24" value="'+esc(s.name)+'" placeholder="Twój nick..."><button class="primary" data-act="rename" title="Zapisz nazwę">✓ Zapisz</button></div>'+
+          '<div class="profile-kpi-grid">'+
+            '<div class="pkpi"><span>🏰</span><div><small>Wioska</small><b>Lv.'+SpCore.accountLevel(s)+'</b></div></div>'+
+            '<div class="pkpi"><span>'+statIcon('power')+'</span><div><small>Moc CP</small><b>'+fmt(SpCore.power(s))+'</b></div></div>'+
+            '<div class="pkpi"><span>⚔</span><div><small>Drużyna</small><b>'+fmt(cp.heroes)+'</b></div></div>'+
+            '<div class="pkpi"><span>🎒</span><div><small>Ekwipunek</small><b>'+fmt(cp.equipment)+'</b></div></div>'+
+            (cp.summons?'<div class="pkpi"><span>✧</span><div><small>Duchy</small><b>'+fmt(cp.summons)+'</b></div></div>':'')+
+          '</div>'+
+        '</div>'+
+      '</div>'+
+      '<div class="avatar-picker"><label>🎭 Awatar</label><div class="avatar-picker-grid">'+avatarChoices().map(av=>
+        '<button type="button" class="avatar-opt '+(curAv===av.id?'active':'')+'" data-act="pick-avatar" data-id="'+av.id+'" title="'+esc(av.label)+'"><canvas width="80" height="80" data-avatar="'+av.id+'"></canvas><small>'+esc(av.label)+'</small></button>'
+      ).join('')+'</div></div>'+
+      '<div class="profile-quests-sec" id="profile-quests"><label class="pq-label">⚑ Misje</label>'+questsContentHtml()+'</div>'+
+      '<div class="profile-reset-bar">'+
+        '<button type="button" class="dev-open-btn" data-act="open-dev">🛠 Menu Dev</button>'+
+        (resetPending?'<span>Na pewno usunąć zapis?</span><div class="controls"><button class="danger" data-act="reset-confirm">✓ Tak, reset</button><button data-act="reset-cancel">✕ Anuluj</button></div>':
+          '<button class="danger" data-act="reset-request">🗑 Reset konta</button>')+
+      '</div>'+
+    '</div>';
   paintAvatars($('view'));
 }
 function resetAccount(){
-  const {id,name}=s;s=SpCore.migrate(newGame());s.id=id;s.name=name;SpCore.startWave(s);
+  const {id}=s;s=SpCore.migrate(newGame());s.id=id;s.name='Podróżnik';s.nameSet=false;s.tutorialStep=0;s.tutorialDone=false;SpCore.startWave(s);
   effects=[];logs=[];overlayKey='';mapRegion=0;selectedItem=null;selectedSlot='weapon';
-  craftSlot='weapon';craftTier=1;resetPending=false;rankData=null;
-  updateSummonSlots();save();hud();overlay();go('Wyprawa');log('Konto zresetowane. Nowa wyprawa.');syncRank();
+  craftSlot='weapon';craftTier=1;resetPending=false;rankData=null;lastTutKey='';
+  updateSummonSlots();save();hud();overlay();go('Wyprawa');renderNickGate();log('Konto zresetowane. Nowa wyprawa.');syncRank();
 }
 let rankDisabled=false;
 async function syncRank(force=false){
@@ -1122,7 +1470,7 @@ function renderRank(){
   const myAv=s.avatar||('hero:'+(s.team[0]??0));
   const list=rankData||[{id:s.id,name:s.name,power:SpCore.power(s),stage:s.unlocked+1,avatar:myAv}];
   $('view').innerHTML=
-    '<div class="rank-head"><div><h2>Ranking mocy</h2><p class="view-intro">Gracze sortowani według łącznej mocy bojowej drużyny i ekwipunku.</p></div>'+
+    '<div class="rank-head"><div><h2>🏆 Ranking</h2></div>'+
       '<button class="primary" data-act="refresh-rank">↻ Odśwież</button></div>'+
     '<div class="rank-list">'+list.map((r,i)=>{
       const isMe=r.id===s.id;
@@ -1150,17 +1498,25 @@ function updateTechTimers(){
     el.textContent=fmtDur(s.techResearch.endsAt-Date.now());
   });
 }
+function updateBuildingTimers(){
+  document.querySelectorAll('[data-bld-timer]').forEach(el=>{
+    const key=el.dataset.bldTimer;
+    const tm=s.buildingTimers?.[key];
+    if(!tm){el.textContent='Gotowe!';return;}
+    el.textContent=fmtDur(tm.endsAt-Date.now());
+  });
+}
 function renderVillageBar(){
   const bar=$('village-bar');if(!bar)return;
   bar.innerHTML=
     '<div class="vb-title">⌂ Wioska · <b>Lv.'+(s.townHall||1)+'</b></div>'+
-    '<div class="vb-res"><span>◈ '+fmt(s.gold)+'</span><span>⛏ '+fmt(s.ore||0)+'</span><span>🗝 '+(s.heroKeys||0)+' boh.</span></div>'+
+    '<div class="vb-res"><span>'+resIcon('gold')+' '+fmt(s.gold)+'</span><span>'+resIcon('ore')+' '+fmt(s.ore||0)+'</span><span>'+resIcon('heroKey')+' '+(s.heroKeys||0)+'</span></div>'+
     '<button class="vb-back" data-act="go-expedition">← Wyprawa</button>';
 }
 function buildingNameOf(key){
   if(key==='ratusz')return 'Ratusz';
   if(key==='tech')return 'Ośrodek';
-  if(key==='koszary')return 'Koszary';
+  if(key==='koszary')return 'Karczma';
   return SpCore.buildingDefs.find(b=>b.key===key)?.name||key;
 }
 function renderWorkersSection(key){
@@ -1175,21 +1531,43 @@ function renderWorkersSection(key){
   '</div>';
 }
 let selectedTech='atk',techTreeScrolled=false;
+function positionVillageDrawer(){
+  const host=$('village-drawer');
+  if(!host||host.hidden||current!=='Wioska'||!villagePlot||villagePlot==='tech'||typeof SpVillage==='undefined'||!SpVillage.plotScreenPos)return;
+  const pos=SpVillage.plotScreenPos(villagePlot,viewHeight);
+  if(!pos)return;
+  const r=scene.getBoundingClientRect();
+  if(!r.width||!r.height)return;
+  const sx=r.left+(pos.lx/1000)*r.width;
+  const sy=r.top+(pos.ly/viewHeight)*r.height;
+  const dw=host.offsetWidth||300,dh=host.offsetHeight||170;
+  const cx=Math.max(dw/2+10,Math.min(window.innerWidth-dw/2-10,sx));
+  const flipBelow=sy<dh+58;
+  const cy=flipBelow?Math.min(window.innerHeight-dh-82,sy+96):Math.max(dh+56,sy-8);
+  host.classList.add('is-anchored');
+  host.classList.toggle('anchor-below',flipBelow);
+  host.style.left=Math.round(cx)+'px';
+  host.style.top=Math.round(cy)+'px';
+}
 function renderVillageDrawer(){
   const host=$('village-drawer');if(!host)return;
-  if(current!=='Wioska'||!villagePlot){host.hidden=true;host.classList.remove('is-tech');techTreeScrolled=false;return;}
+  if(current!=='Wioska'||!villagePlot){host.hidden=true;host.classList.remove('is-tech','is-anchored','anchor-below');host.style.left='';host.style.top='';techTreeScrolled=false;return;}
   host.hidden=false;
   const prevScroll=$('tech-tree-scroll')?.scrollTop;
   host.classList.toggle('is-tech',villagePlot==='tech');
+  if(villagePlot==='tech'){host.classList.remove('is-anchored','anchor-below');host.style.left='';host.style.top='';}
   if(villagePlot!=='tech')techTreeScrolled=false;
   let body='';
   if(villagePlot==='ratusz'){
     const thCost=SpCore.townHallCost(s);
     const canTh=s.gold>=thCost.gold&&(s.ore||0)>=thCost.ore;
-    body='<div class="vd-head"><h3>🏰 Ratusz · Poziom '+(s.townHall||1)+'</h3><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
-      '<p class="vd-desc">Poziom ratusza to poziom Twojej wioski i konta. Wyższy ratusz odblokowuje wyższe poziomy budynków i technologii.</p>'+
-      '<div class="vd-stats"><span>Złoto: <b>'+fmt(s.gold)+' / '+fmt(thCost.gold)+' ◈</b></span><span>Ruda: <b>'+fmt(s.ore||0)+' / '+fmt(thCost.ore)+' ⛏</b></span></div>'+
-      '<button class="primary" data-act="upgrade-th" '+(!canTh?'disabled':'')+'>Rozbuduj Ratusz → Lv.'+((s.townHall||1)+1)+'</button>';
+    body='<div class="vd-head"><div class="vd-title-wrap"><span class="vd-icon-crest">'+buildingIcon('ratusz')+'</span><div><h3>Ratusz</h3><span class="vd-lv-pill">Lv.'+(s.townHall||1)+'</span></div></div><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
+      '<p class="vd-desc">Odblokowuje wyższe poziomy budynków i technologii.</p>'+
+      '<div class="vd-cost-grid">'+
+        '<div class="vd-cost-pill '+(s.gold>=thCost.gold?'ok':'miss')+'">'+resIcon('gold')+'<span>'+fmt(s.gold)+' / '+fmt(thCost.gold)+'</span></div>'+
+        '<div class="vd-cost-pill '+((s.ore||0)>=thCost.ore?'ok':'miss')+'">'+resIcon('ore')+'<span>'+fmt(s.ore||0)+' / '+fmt(thCost.ore)+'</span></div>'+
+      '</div>'+
+      '<button class="primary vd-cta" data-act="upgrade-th" '+(!canTh?'disabled':'')+'>'+resIcon('up')+' Rozbuduj → Lv.'+((s.townHall||1)+1)+'</button>';
   }else if(villagePlot==='tech'){
     if(!SpCore.techDefs.some(t=>t.key===selectedTech))selectedTech=SpCore.techDefs[0].key;
     const maxLv=(s.townHall||1)*2;
@@ -1241,22 +1619,31 @@ function renderVillageDrawer(){
     const def=SpCore.buildingDefs.find(b=>b.key===villagePlot);
     if(def){
       const lv=s.buildings?.[def.key]||0;
+      const bTimer=s.buildingTimers?.[def.key];
       const reqTh=def.reqTh||1;
+      const reqH=def.reqHeroes||6;
+      const haveH=(s.roster||[]).length;
       const thLocked=(s.townHall||1)<reqTh&&lv<=0;
+      const heroLocked=lv<=0&&haveH<reqH;
       const maxLv=(s.townHall||1)*def.maxPerTh;
       const c=SpCore.buildingCost(s,def.key);
-      const can=!thLocked&&lv<maxLv&&s.gold>=c.gold&&(s.ore||0)>=c.ore;
-      body='<div class="vd-head"><h3>'+def.icon+' '+def.name+' · Lv.'+lv+'/'+maxLv+'</h3><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
-        '<p class="vd-desc">'+def.desc+'</p>'+
-        (thLocked?'<div class="vd-lock">🔒 Wymagany <b>Ratusz Lv.'+reqTh+'</b> (obecnie Lv.'+(s.townHall||1)+')</div>':
-          '<div class="vd-stats"><span>Złoto: <b>'+fmt(s.gold)+' / '+fmt(c.gold)+' ◈</b></span>'+(c.ore?'<span>Ruda: <b>'+fmt(s.ore||0)+' / '+fmt(c.ore)+' ⛏</b></span>':'')+'</div>')+
-        '<button class="primary" data-act="build-plot" data-id="'+def.key+'" '+(!can?'disabled':'')+'>'+
-        (thLocked?'Zablokowane (Ratusz Lv.'+reqTh+')':lv>=maxLv?'Maks. poziom dla tego Ratusza':lv===0?'Zbuduj na tej działce':'Ulepsz → Lv.'+(lv+1))+'</button>';
+      const bSec=SpCore.buildingBuildSec?SpCore.buildingBuildSec(s,def.key):15;
+      const can=!bTimer&&!thLocked&&!heroLocked&&lv<maxLv&&s.gold>=c.gold&&(s.ore||0)>=c.ore;
+      const bProg=bTimer?Math.max(4,Math.min(100,Math.round((1-(bTimer.endsAt-Date.now())/Math.max(1000,(bTimer.totalSec||15)*1000))*100))):0;
+      body='<div class="vd-head"><div class="vd-title-wrap"><span class="vd-icon-crest">'+buildingIcon(def.key)+'</span><div><h3>'+esc(def.name)+'</h3><span class="vd-lv-pill">Lv.'+lv+' / '+maxLv+'</span></div></div><button class="vd-close" data-act="close-village-drawer">✕</button></div>'+
+        '<p class="vd-desc">'+esc(def.desc)+'</p>'+
+        (bTimer?
+          '<div class="vd-build-prog"><div class="vd-bp-row"><span>'+resIcon('hammer')+' Budowa → Lv.'+bTimer.targetLv+'</span><b data-bld-timer="'+def.key+'">'+fmtDur(bTimer.endsAt-Date.now())+'</b></div><div class="vd-bp-bar"><i style="width:'+bProg+'%"></i></div></div>':
+        (lv<=0?'<div class="vd-req-row"><span class="vd-req-pill '+(haveH>=reqH?'ok':'miss')+'">'+resIcon('heroes')+' <b>'+haveH+' / '+reqH+'</b></span>'+(thLocked?'<span class="vd-req-pill miss">'+resIcon('castle')+' Ratusz Lv.'+reqTh+'</span>':'')+'</div>':'')+
+        (!thLocked&&!heroLocked?'<div class="vd-cost-grid"><div class="vd-cost-pill '+(s.gold>=c.gold?'ok':'miss')+'">'+resIcon('gold')+'<span>'+fmt(s.gold)+' / '+fmt(c.gold)+'</span></div>'+(c.ore?'<div class="vd-cost-pill '+((s.ore||0)>=c.ore?'ok':'miss')+'">'+resIcon('ore')+'<span>'+fmt(s.ore||0)+' / '+fmt(c.ore)+'</span></div>':'')+'</div>':'')+
+        (heroLocked?'<button class="primary vd-cta" data-act="go-barracks">'+resIcon('beer')+' Karczma ('+haveH+'/'+reqH+')</button>':
+        '<button class="primary vd-cta" data-act="build-plot" data-id="'+def.key+'" '+(!can?'disabled':'')+'>'+
+        (thLocked?resIcon('lock')+' Ratusz Lv.'+reqTh:lv>=maxLv?'✓ Maks. poziom':(lv===0?resIcon('hammer')+' Zbuduj':resIcon('up')+' Ulepsz → Lv.'+(lv+1))+' · '+resIcon('clock')+' '+fmtDur(bSec*1000))+'</button>'));
     }
   }
-  if(villagePlot&&SpCore.isBuildingBuilt?.(s,villagePlot))body+=renderWorkersSection(villagePlot);
   host.innerHTML=body;
   paintPortraits(host);
+  if(villagePlot&&villagePlot!=='tech')positionVillageDrawer();
   if(villagePlot==='tech'){
     const sc=$('tech-tree-scroll');
     if(sc){
@@ -1265,14 +1652,67 @@ function renderVillageDrawer(){
     }
   }
 }
-let barracksOrder=[],barracksReveal=null,barracksTimer=null;
-function shuffleLockedHeroes(){
-  const locked=SP.heroes.map((_,id)=>id).filter(id=>!s.roster.includes(id));
-  for(let i=locked.length-1;i>0;i--){
-    const j=Math.floor(Math.random()*(i+1));
-    const tmp=locked[i];locked[i]=locked[j];locked[j]=tmp;
+let barracksReveal=null,barracksTimer=null;
+function formatClock(ms){
+  const sec=Math.max(0,Math.ceil(ms/1000));
+  const m=Math.floor(sec/60),r=sec%60;
+  return m+':'+(r<10?'0':'')+r;
+}
+function updateTavernTimer(){
+  if(SpCore.checkTavernRefresh(s)){
+    barracksReveal=null;
+    save();renderBarracks();
+    return;
   }
-  barracksOrder=locked;
+  const el=$('tavern-timer');
+  if(el&&s.tavern)el.textContent=formatClock((s.tavern.nextRefresh||0)-Date.now());
+}
+function paintTavernBg(cv){
+  if(!cv)return;
+  const c=cv.getContext('2d'),W=cv.width,H=cv.height;
+  // Warm rustic wood & timber tavern interior
+  const wall=c.createLinearGradient(0,0,0,H*0.66);
+  wall.addColorStop(0,'#2b1a12');wall.addColorStop(0.55,'#4a2d1d');wall.addColorStop(1,'#362014');
+  c.fillStyle=wall;c.fillRect(0,0,W,H*0.66);
+  // Subtle wood wall planks
+  c.strokeStyle='rgba(18,9,4,0.35)';c.lineWidth=2;
+  for(let x=0;x<W;x+=68){c.beginPath();c.moveTo(x,0);c.lineTo(x,H*0.66);c.stroke();}
+  // Wooden ceiling beams
+  c.fillStyle='#23130b';c.fillRect(0,0,W,34);
+  for(let x=90;x<W;x+=230){c.fillStyle='#2a160c';c.fillRect(x,0,26,H*0.66);}
+  // Stone fireplace hearth in center back
+  const fx=W*0.5,fy=H*0.44;
+  c.fillStyle='#4a4648';c.strokeStyle='#16181f';c.lineWidth=3;
+  c.beginPath();c.roundRect(fx-92,fy-108,184,150,12);c.fill();c.stroke();
+  c.fillStyle='#221410';
+  c.beginPath();c.arc(fx,fy+12,52,Math.PI,0);c.lineTo(fx+52,fy+42);c.lineTo(fx-52,fy+42);c.closePath();c.fill();c.stroke();
+  // Warm roaring hearth fire glow
+  const fg=c.createRadialGradient(fx,fy+14,10,fx,fy+14,220);
+  fg.addColorStop(0,'rgba(255,180,66,0.65)');fg.addColorStop(0.35,'rgba(255,118,38,0.28)');fg.addColorStop(1,'rgba(255,90,20,0)');
+  c.fillStyle=fg;c.beginPath();c.arc(fx,fy+14,220,0,Math.PI*2);c.fill();
+  c.fillStyle='#ff7a29';c.beginPath();c.moveTo(fx-30,fy+38);c.quadraticCurveTo(fx-8,fy-20,fx,fy+4);c.quadraticCurveTo(fx+14,fy-28,fx+30,fy+38);c.closePath();c.fill();
+  c.fillStyle='#ffe266';c.beginPath();c.moveTo(fx-16,fy+38);c.quadraticCurveTo(fx,fy-4,fx+16,fy+38);c.closePath();c.fill();
+  // Hanging candle lanterns
+  for(const lx of [W*0.2,W*0.8]){
+    c.strokeStyle='#16181f';c.lineWidth=3;c.beginPath();c.moveTo(lx,0);c.lineTo(lx,82);c.stroke();
+    const lg=c.createRadialGradient(lx,94,8,lx,94,140);
+    lg.addColorStop(0,'rgba(255,212,110,0.48)');lg.addColorStop(1,'rgba(255,170,60,0)');
+    c.fillStyle=lg;c.beginPath();c.arc(lx,94,140,0,Math.PI*2);c.fill();
+    c.fillStyle='#ffe27a';c.strokeStyle='#16181f';c.lineWidth=2.5;
+    c.beginPath();c.roundRect(lx-12,82,24,26,6);c.fill();c.stroke();
+  }
+  // Oak ale barrels on left & right
+  for(const bx of [68,W-118]){
+    c.fillStyle='#6e4226';c.strokeStyle='#16181f';c.lineWidth=2.5;
+    c.beginPath();c.roundRect(bx,H*0.50,52,72,14);c.fill();c.stroke();
+    c.fillStyle='#3b3d47';c.fillRect(bx,H*0.50+14,52,7);c.fillRect(bx,H*0.50+48,52,7);
+  }
+  // Wooden plank floor
+  const fl=c.createLinearGradient(0,H*0.64,0,H);
+  fl.addColorStop(0,'#3d2415');fl.addColorStop(1,'#1f120b');
+  c.fillStyle=fl;c.fillRect(0,H*0.64,W,H*0.36);
+  c.strokeStyle='rgba(15,8,4,0.42)';c.lineWidth=2;
+  for(let y=H*0.68;y<H;y+=28){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
 }
 function paintBarracksSilhouettes(root){
   if(!root||typeof SpTopHeroes==='undefined')return;
@@ -1287,17 +1727,19 @@ function paintBarracksSilhouettes(root){
 }
 function renderBarracks(){
   const host=$('barracks-screen');if(!host)return;
-  barracksOrder=barracksOrder.filter(id=>!s.roster.includes(id));
-  if(!barracksOrder.length)shuffleLockedHeroes();
-  const shown=barracksOrder.slice(0,4);
+  SpCore.checkTavernRefresh(s);
+  const seats=s.tavern?.slots||[];
   const lockedTotal=SP.heroes.filter((_,id)=>!s.roster.includes(id)).length;
   const keys=s.heroKeys||0;
+  const leftMs=Math.max(0,(s.tavern?.nextRefresh||0)-Date.now());
   let revealHtml='';
   if(barracksReveal){
+    const seat=seats[barracksReveal.seatIdx];
     const h=SP.heroes[barracksReveal.id];
     const rar=barracksReveal.rarity||0;
     const rObj=SP.rarities[rar]||SP.rarities[0];
     const charging=barracksReveal.stage==='charging';
+    const alreadyBought=!seat||seat.bought||s.roster.includes(barracksReveal.id);
     revealHtml='<div class="br-reveal '+(charging?'charging':'revealed')+'" data-tier="'+rar+'" style="--rarity:'+rObj.color+'">'+
       (!charging?'<div class="br-flash"></div>':'')+
       (!charging&&rar>=2?'<div class="cr-rays"></div>':'')+
@@ -1307,35 +1749,55 @@ function renderBarracks(){
       (!charging&&rar>=4?'<div class="br-ring br-ring3"></div>':'')+
       (!charging&&rar>=2?'<div class="br-sparks">'+'<i>✦</i>'.repeat(rar>=4?12:rar>=3?8:5)+'</div>':'')+
       '<div class="br-reveal-inner">'+
-        '<div class="br-reveal-kicker">'+(charging?'Kto to jest...?':'Nowy bohater odkryty!')+'</div>'+
+        '<div class="br-reveal-kicker">'+(charging?'Kto siedzi przy stoliku...?':'Odsłonięto gościa!')+'</div>'+
         '<div class="br-hero-wrap"><canvas class="br-hero-canvas" width="220" height="230" data-br-hero="'+barracksReveal.id+'" data-br-scale="2.15" data-br-rar="'+(charging?0:rar)+'"></canvas></div>'+
         (charging?'<div class="br-mystery-q">???</div>':
-          '<div class="br-reveal-info"><h2>'+esc(h.name)+'</h2><div class="br-reveal-badges"><em class="party-rarity" style="--rarity:'+rObj.color+'">'+rObj.label+'</em><span>'+esc(h.sub)+'</span></div>'+
-          '<button type="button" class="primary br-ok-btn" data-act="close-br-reveal">Świetnie!</button></div>')+
+          '<div class="br-reveal-info"><h2>'+esc(h.name)+'</h2><div class="br-reveal-badges"><em class="party-rarity" style="--rarity:'+rObj.color+'">'+rObj.label+'</em><span>'+esc(h.role+' · '+h.sub)+'</span></div>'+
+          '<div class="br-reveal-actions">'+
+            (!alreadyBought?'<button type="button" class="primary br-ok-btn" data-act="tavern-buy" data-id="'+barracksReveal.seatIdx+'" '+(keys<1?'disabled':'')+'>'+resIcon('heroKey')+' Rekrutuj (1)</button>':'<span class="badge">✓ Zrekrutowany!</span>')+
+            '<button type="button" class="br-btn" data-act="close-br-reveal">'+(alreadyBought?'Świetnie!':'Zostaw przy stole')+'</button>'+
+          '</div></div>')+
       '</div>'+
     '</div>';
   }
   host.innerHTML=
+    '<canvas id="tavern-bg" class="tavern-bg" width="1280" height="720" aria-hidden="true"></canvas>'+
     '<div class="br-top">'+
-      '<div class="br-title"><h2>⚔ Koszary</h2><small>Odkryj nieznanych bohaterów · Pozostało: '+lockedTotal+'</small></div>'+
+      '<div class="br-title"><h2>🍺 Karczma</h2><small>Odsłaniaj gości przy stolikach · Kolekcja: '+s.roster.length+' / '+SP.heroes.length+'</small></div>'+
       '<div class="br-controls">'+
-        '<span class="br-keys">🗝 <b>'+keys+'</b> kluczy</span>'+
-        (lockedTotal>4?'<button type="button" class="br-btn" data-act="br-shuffle">↻ Przemieszaj</button>':'')+
+        '<span class="tavern-clock" title="Nowi goście zastąpią niezrekrutowanych">⏱ <b id="tavern-timer">'+formatClock(leftMs)+'</b></span>'+
+        '<span class="br-keys">'+resIcon('heroKey')+' <b>'+keys+'</b></span>'+
+        (lockedTotal>0?'<button type="button" class="br-btn" data-act="tavern-reroll" '+(s.gold<SpCore.TAVERN_REROLL_GOLD?'disabled':'')+'>↻ Nowi goście ('+SpCore.TAVERN_REROLL_GOLD+' '+resIcon('gold')+')</button>':'')+
         '<button type="button" class="br-btn" data-act="go-village">⌂ Wioska</button>'+
         '<button type="button" class="br-btn primary" data-act="go-expedition">← Wyprawa</button>'+
       '</div>'+
     '</div>'+
     '<div class="br-body">'+
-      (shown.length?'<div class="br-stage">'+shown.map(id=>
-        '<button type="button" class="br-card silhouette '+(keys<1?'no-key':'')+'" data-act="br-discover" data-id="'+id+'" '+(keys<1?'disabled':'')+'>'+
-          '<span class="br-pedestal"><canvas width="140" height="160" data-br-hero="'+id+'" data-br-scale="1.5" data-br-rar="0"></canvas></span>'+
-          '<b>???</b>'+
-          '<small>'+(keys>=1?'Odkryj · 🗝 1':'Brak klucza')+'</small>'+
-        '</button>'
-      ).join('')+'</div>':
-      '<div class="br-all-done"><h3>🏆 Wszyscy bohaterowie zostali odkryci!</h3><p>Masz już pełną kolekcję '+SP.heroes.length+' bohaterów.</p></div>')+
-      '<div class="br-workers-wrap">'+renderWorkersSection('koszary')+'</div>'+
+      (seats.length?'<div class="br-stage tavern-seats">'+seats.map((seat,idx)=>{
+        const h=SP.heroes[seat.id];if(!h)return '';
+        const rObj=SP.rarities[seat.rarity]||SP.rarities[0];
+        if(seat.bought){
+          return '<div class="br-card tavern-seat bought"><span class="br-pedestal"><div class="tavern-empty-mug">🍺</div></span><div class="tavern-table"></div><b>'+esc(h.name)+'</b><small>✓ Zrekrutowany</small></div>';
+        }
+        if(!seat.revealed){
+          return '<button type="button" class="br-card tavern-seat silhouette" data-act="tavern-reveal" data-id="'+idx+'">'+
+            '<span class="br-pedestal"><canvas width="140" height="150" data-br-hero="'+seat.id+'" data-br-scale="1.42" data-br-rar="0"></canvas></span>'+
+            '<div class="tavern-table"><span class="tavern-mug">🍺</span></div>'+
+            '<b>???</b>'+
+            '<small class="tavern-cta">👁 Kliknij, aby odsłonić</small>'+
+          '</button>';
+        }
+        return '<div class="br-card tavern-seat revealed" data-tier="'+seat.rarity+'" style="--rarity:'+rObj.color+'">'+
+          '<span class="br-pedestal"><canvas width="140" height="150" data-br-hero="'+seat.id+'" data-br-scale="1.42" data-br-rar="'+seat.rarity+'"></canvas></span>'+
+          '<div class="tavern-table"><span class="tavern-mug">🍺</span></div>'+
+          '<b>'+esc(h.name)+'</b>'+
+          '<div class="tavern-tags"><em class="party-rarity" style="--rarity:'+rObj.color+'">'+rObj.label+'</em><span>'+esc(h.sub)+'</span></div>'+
+          '<button type="button" class="primary tavern-buy-btn" data-act="tavern-buy" data-id="'+idx+'" '+(keys<1?'disabled':'')+'>'+(keys>=1?resIcon('heroKey')+' Rekrutuj · 1':'Brak klucza '+resIcon('heroKey'))+'</button>'+
+        '</div>';
+      }).join('')+'</div>':
+      '<div class="br-all-done"><h3>🏆 Wszyscy bohaterowie zostali zrekrutowani!</h3><p>Masz pełną kolekcję '+SP.heroes.length+' bohaterów.</p></div>')+
     '</div>'+revealHtml;
+  paintTavernBg($('tavern-bg'));
   paintBarracksSilhouettes(host);
   paintPortraits(host);
 }
@@ -1413,6 +1875,15 @@ function renderArenaResult(){
   if(!arenaMatch?.done||current!=='ArenaFight'){host.hidden=true;return;}
   host.hidden=false;
   const won=arenaMatch.winner==='left';
+  if(arenaMatch.isReplay){
+    host.innerHTML=
+      '<div class="ar-card '+(won?'won':'lost')+'">'+
+        '<h2>🎬 '+(won?'ZWYCIĘSTWO ATAKU!':'OBRONA WYGRANA')+'</h2>'+
+        '<p>Nagranie najazdu na <b>'+esc(arenaMatch.opp.name)+'</b></p>'+
+        '<div class="ar-btns"><button class="primary" data-act="replay-to-mail">✉ Wróć do Poczty</button><button data-act="go-expedition">Wyprawa</button></div>'+
+      '</div>';
+    return;
+  }
   host.innerHTML=
     '<div class="ar-card '+(won?'won':'lost')+'">'+
       '<h2>'+(won?'ZWYCIĘSTWO!':'PORAŻKA')+'</h2>'+
@@ -1424,6 +1895,9 @@ function renderArenaResult(){
 }
 function renderView(){
   if(current==='Wioska')renderVillage();
+  if(current==='Królestwo')renderKingdom();
+  if(current==='Gildia')renderGuild();
+  if(current==='Poczta')renderMail();
   if(current==='Arena')renderArena();
   if(current==='Ekwipunek')renderEquipment();
   if(current==='Drużyna')renderParty();
@@ -1433,6 +1907,340 @@ function renderView(){
   if(current==='Misje')renderQuests();
   if(current==='Ustawienia')renderSettings();
   if(current==='Ranking')renderRank();
+}
+let kingdomVillages=[],kingdomSelectedId=null,kingdomLoaded=false,kmTab='map',kmState={scale:0.62,x:0,y:0,inited:false,drag:null};
+let guildsCache=[],guildsLoaded=false,guildBannerPick='#d9483b',guildEmblemPick='🛡';
+
+function applyKingdomTransform(){
+  const inner=$('km-inner'),vp=$('km-viewport');if(!inner||!vp||typeof SpKingdom==='undefined')return;
+  const vw=vp.clientWidth||820,vh=vp.clientHeight||440;
+  const minSc=Math.max(vw/SpKingdom.W,vh/SpKingdom.H);
+  kmState.scale=Math.max(minSc,Math.min(1.5,kmState.scale));
+  const mw=SpKingdom.W*kmState.scale,mh=SpKingdom.H*kmState.scale;
+  kmState.x=Math.min(0,Math.max(vw-mw,kmState.x));
+  kmState.y=Math.min(0,Math.max(vh-mh,kmState.y));
+  inner.style.transform='translate('+Math.round(kmState.x)+'px,'+Math.round(kmState.y)+'px) scale('+kmState.scale.toFixed(3)+')';
+}
+function focusKingdomOn(wx,wy,sc=0.72){
+  const vp=$('km-viewport');if(!vp)return;
+  kmState.scale=sc;
+  kmState.x=Math.round((vp.clientWidth||820)/2-wx*sc);
+  kmState.y=Math.round((vp.clientHeight||440)/2-wy*sc);
+  applyKingdomTransform();
+}
+function bindKingdomEvents(){
+  const vp=$('km-viewport');if(!vp||vp.dataset.bound)return;vp.dataset.bound='1';
+  let moved=false;
+  vp.addEventListener('wheel',e=>{
+    e.preventDefault();
+    const r=vp.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+    const old=kmState.scale,next=Math.max(0.35,Math.min(1.5,old*(e.deltaY<0?1.15:0.87)));
+    const wx=(mx-kmState.x)/old,wy=(my-kmState.y)/old;
+    kmState.scale=next;kmState.x=mx-wx*next;kmState.y=my-wy*next;
+    applyKingdomTransform();
+  },{passive:false});
+  vp.addEventListener('pointerdown',e=>{
+    moved=false;
+    kmState.drag={sx:e.clientX,sy:e.clientY,ox:kmState.x,oy:kmState.y};
+    vp.setPointerCapture?.(e.pointerId);
+  });
+  vp.addEventListener('pointermove',e=>{
+    if(!kmState.drag)return;
+    const dx=e.clientX-kmState.drag.sx,dy=e.clientY-kmState.drag.sy;
+    if(Math.hypot(dx,dy)>5)moved=true;
+    kmState.x=kmState.drag.ox+dx;kmState.y=kmState.drag.oy+dy;
+    applyKingdomTransform();
+  });
+  const end=e=>{
+    if(kmState.drag&&!moved&&typeof SpKingdom!=='undefined'){
+      const r=vp.getBoundingClientRect();
+      const wx=(e.clientX-r.left-kmState.x)/kmState.scale;
+      const wy=(e.clientY-r.top-kmState.y)/kmState.scale;
+      const bosses=SpKingdom.getActiveBosses(s);
+      const hit=SpKingdom.hitTest(kingdomVillages,bosses,wx,wy);
+      kingdomSelectedId=hit?hit.id:null;
+      renderKingdomCard();
+    }
+    kmState.drag=null;
+  };
+  vp.addEventListener('pointerup',end);
+  vp.addEventListener('pointercancel',()=>{kmState.drag=null;});
+}
+function squadPowerOf(ids){
+  return (ids||[]).reduce((n,id)=>n+100+(s.levels?.[id]||1)*18,0);
+}
+function checkKingdomMarches(){
+  if(!Array.isArray(s.kingdomMarches)||!s.kingdomMarches.length)return;
+  const now=Date.now();
+  let changedAny=false;
+  const remaining=[];
+  for(const m of s.kingdomMarches){
+    if(now<m.endsAt){remaining.push(m);continue;}
+    changedAny=true;
+    const atkSpec=m.atkSpec||{name:s.name,team:(s.kingdomAtkTeam||s.team||[0]).slice(0,6),levels:(s.kingdomAtkTeam||s.team||[0]).map(id=>s.levels?.[id]||1),bonusMult:1+(s.tech?.atk||0)*0.08+(s.buildings?.guildhall||0)*0.05,power:squadPowerOf(s.kingdomAtkTeam||s.team)};
+    const defSpec=m.defSpec||{name:m.targetName,team:[0,1,2,3,4,5],levels:[1,1,1,1,1,1],bonusMult:1,power:m.targetPower||500};
+    const sim=typeof SpArena!=='undefined'&&SpArena.simulateRaid?SpArena.simulateRaid(atkSpec,defSpec):{won:(atkSpec.power||500)>=(defSpec.power||500),duration:12,leftAlive:3,rightAlive:0};
+    const won=sim.won;
+    const lootGold=won?(m.bossRewards?m.bossRewards.gold:Math.round(140+(defSpec.power||500)*0.22)):0;
+    const lootOre=won?(m.bossRewards?m.bossRewards.ore:Math.max(1,Math.round(3+(defSpec.power||500)/450))):0;
+    const lootEss=won&&m.bossRewards?(m.bossRewards.essence||0):0;
+    const lootKeys=won&&m.bossRewards?(m.bossRewards.keys||0):0;
+    const lootHKeys=won&&m.bossRewards?(m.bossRewards.heroKeys||0):0;
+    if(won){
+      s.gold+=lootGold;s.ore=(s.ore||0)+lootOre;
+      if(lootEss)s.essence=(s.essence||0)+lootEss;
+      if(lootKeys)s.keys=(s.keys||0)+lootKeys;
+      if(lootHKeys)s.heroKeys=(s.heroKeys||0)+lootHKeys;
+      if(m.isBoss){s.defeatedBosses??={};s.defeatedBosses[m.targetId]=true;}
+    }
+    const rec={
+      id:'log-'+Date.now()+'-'+Math.random().toString(36).slice(2,5),
+      targetName:m.targetName,won,lootGold,lootOre,at:now
+    };
+    s.raidLog=[rec,...(s.raidLog||[])].slice(0,10);
+    const mailItem={
+      id:'mail-'+now+'-'+Math.random().toString(36).slice(2,5),
+      read:false,
+      at:now,
+      won,
+      lootGold,
+      lootOre,
+      duration:sim.duration,
+      leftAlive:sim.leftAlive,
+      rightAlive:sim.rightAlive,
+      atkSpec,
+      defSpec
+    };
+    s.mail=[mailItem,...(s.mail||[])].slice(0,25);
+    if(typeof SpCloud!=='undefined')SpCloud.recordRaid({attackerName:s.name,defenderId:m.targetId,defenderName:m.targetName,won,lootGold,lootOre});
+    toast(won?'✉ Raport w Poczcie: Wygrana z '+m.targetName+'! (+'+fmt(lootGold)+'◈)':'✉ Raport w Poczcie: Porażka z '+m.targetName);
+    log(won?'Najazd wygrany ('+m.targetName+'): +'+fmt(lootGold)+' złota (raport w Poczcie)':'Najazd przegrany ('+m.targetName+') — zobacz w Poczcie');
+  }
+  if(changedAny){
+    s.kingdomMarches=remaining;
+    save();hud();updateNavBadges();
+    if(current==='Królestwo'){renderKingdomCard();renderKingdomLog();}
+    if(current==='Poczta')renderMail();
+  }
+}
+function sendKingdomMarch(targetId){
+  const bosses=typeof SpKingdom!=='undefined'?SpKingdom.getActiveBosses(s):[];
+  const bossObj=bosses.find(b=>b.id===targetId&&!b.defeated);
+  const v=bossObj||kingdomVillages.find(x=>x.id===targetId);
+  if(!v||v.isMe)return;
+  if(!v.isBoss&&s.guildId&&v.guildId&&v.guildId===s.guildId){toast('Nie możesz atakować członka własnej gildii!');return;}
+  if((s.kingdomMarches||[]).length>=1){toast('Możesz prowadzić tylko 1 marsz naraz!');return;}
+  const atkIds=(s.kingdomAtkTeam&&s.kingdomAtkTeam.length?s.kingdomAtkTeam:s.team||[0]).slice(0,6);
+  const atkLevels=atkIds.map(id=>s.levels?.[id]||1);
+  const defIds=(Array.isArray(v.team)&&v.team.length?v.team:[0,1,2,3,4,5]).slice(0,6);
+  const defLevels=defIds.map((id,i)=>Array.isArray(v.levels)?(v.levels[id]||v.levels[i]||1):1);
+  const atkSpec={name:s.name||'Podróżnik',team:atkIds,levels:atkLevels,bonusMult:1+(s.tech?.atk||0)*0.08+(s.buildings?.guildhall||0)*0.05,power:squadPowerOf(atkIds)};
+  const defSpec={name:v.name,team:defIds,levels:defLevels,bonusMult:v.isBoss?(v.tier==='world'?1.4:v.tier==='elite'?1.1:0.9):1,power:v.power||500};
+  const myX=s.kingdomPos?.x||1200,myY=s.kingdomPos?.y||800;
+  const dist=Math.hypot(v.kingdomX-myX,v.kingdomY-myY);
+  const durMs=Math.max(5000,Math.min(16000,Math.round(4500+dist*2.6)));
+  const now=Date.now();
+  s.kingdomMarches.push({
+    id:'m-'+now+'-'+Math.random().toString(36).slice(2,5),
+    fromX:myX,fromY:myY,toX:v.kingdomX,toY:v.kingdomY,
+    targetId:v.id,targetName:v.name,targetPower:v.power||500,
+    isBoss:!!v.isBoss,bossRewards:v.rewards||null,
+    atkSpec,defSpec,
+    startedAt:now,endsAt:now+durMs
+  });
+  save();
+  toast((v.isBoss?'👑 Marsz na Bossa ':'⚔ Skład ataku wyruszył na ')+v.name+' ('+Math.ceil(durMs/1000)+'s)!');
+  renderKingdomCard();
+}
+function updateKingdomBossRadar(bosses){
+  const el=$('km-boss-radar');if(!el||typeof SpKingdom==='undefined')return;
+  const pills=['world','elite','common'].map(tier=>{
+    const alive=bosses.filter(b=>b.tier===tier&&!b.defeated);
+    const ico=tier==='world'?'👑':tier==='elite'?'🔥':'⚔';
+    const lbl=tier==='world'?'World (60m)':tier==='elite'?'Mniejszy (20m)':'Common (5m)';
+    const left=fmtDur(SpKingdom.getNextSpawnMs(tier));
+    if(alive.length){
+      return '<button type="button" class="km-radar-pill live tier-'+tier+'" data-act="km-focus-boss" data-id="'+alive[0].id+'">'+ico+' <b>'+lbl+'</b> · <em>'+alive.length+' żyje</em> · ⏱ '+left+'</button>';
+    }
+    return '<span class="km-radar-pill wait tier-'+tier+'">'+ico+' '+lbl+' · ⏱ '+left+'</span>';
+  }).join('');
+  if(el.dataset.last!==pills){el.dataset.last=pills;el.innerHTML=pills;}
+}
+function renderKingdomCard(){
+  const host=$('km-card');if(!host)return;
+  const bosses=typeof SpKingdom!=='undefined'?SpKingdom.getActiveBosses(s):[];
+  const bossObj=bosses.find(b=>b.id===kingdomSelectedId&&!b.defeated);
+  if(bossObj){
+    const r=bossObj.rewards;
+    host.innerHTML=
+      '<div class="km-sel-info">'+
+        '<b><em class="km-gtag" style="background:'+bossObj.color+'">'+esc(bossObj.tierLabel)+'</em> '+esc(bossObj.name)+'</b>'+
+        '<small>⚡ '+fmt(bossObj.power)+' CP · 📍 ('+bossObj.x+', '+bossObj.y+') · Reset za: '+fmtDur(SpKingdom.getNextSpawnMs(bossObj.tier))+'</small>'+
+      '</div>'+
+      '<div class="km-sel-act">'+
+        '<span class="km-loot-est">+'+fmt(r.gold)+' '+resIcon('gold')+' · +'+r.ore+' '+resIcon('ore')+(r.essence?' · +'+r.essence+' '+resIcon('essence'):'')+(r.keys?' · +'+r.keys+' '+resIcon('key'):'')+(r.heroKeys?' · +'+r.heroKeys+' '+resIcon('heroKey'):'')+'</span>'+
+        '<button class="primary" data-act="km-attack" data-id="'+esc(bossObj.id)+'">'+resIcon('sword')+' Atakuj Bossa</button>'+
+      '</div>';
+    return;
+  }
+  const v=kingdomVillages.find(x=>x.id===kingdomSelectedId);
+  if(!v){host.innerHTML='<span class="muted">Kliknij wioskę gracza lub Bossa na mapie Królestwa, aby wysłać marsz.</span>';return;}
+  const sameGuild=!!(s.guildId&&v.guildId&&v.guildId===s.guildId);
+  const estGold=Math.round(140+(v.power||500)*0.22);
+  const estOre=Math.max(1,Math.round(3+(v.power||500)/450));
+  host.innerHTML=
+    '<div class="km-sel-info">'+
+      '<b>'+(v.guildTag?'<em class="km-gtag" style="background:'+(v.guildBanner||'#4a6a9c')+'">['+esc(v.guildTag)+']</em> ':'')+esc(v.name)+(v.isMe?' <span class="badge">TY</span>':'')+'</b>'+
+      '<small>🏰 Ratusz Lv.'+(v.townHall||1)+' · ⚡ '+fmt(v.power||0)+' CP · 📍 ('+Math.round(v.kingdomX)+', '+Math.round(v.kingdomY)+')</small>'+
+    '</div>'+
+    '<div class="km-sel-act">'+
+      (v.isMe?'<button class="primary" data-act="go-village">⌂ Wejdź do Wioski</button>':
+      sameGuild?'<span class="badge">🛡 Sojusznik z gildii</span>':
+      '<span class="km-loot-est">Łup: ~'+fmt(estGold)+' '+resIcon('gold')+' · '+estOre+' '+resIcon('ore')+'</span><button class="primary" data-act="km-attack" data-id="'+esc(v.id)+'">'+resIcon('sword')+' Wyślij Marsz</button>')+
+    '</div>';
+}
+function renderKingdomLog(){
+  const host=$('km-log');if(!host)return;
+  const logsArr=s.raidLog||[];
+  host.innerHTML=logsArr.length?logsArr.slice(0,4).map(r=>
+    '<span class="km-log-pill '+(r.won?'win':'lose')+'">'+(r.won?'✓':'✕')+' '+esc(r.targetName)+(r.won?' (+'+fmt(r.lootGold)+'◈)':'')+'</span>'
+  ).join(''):'<span class="muted">Brak raportów z najazdów.</span>';
+}
+async function loadKingdomVillages(){
+  if(typeof SpCloud!=='undefined'){
+    const list=await SpCloud.fetchKingdomVillages(s);
+    if(Array.isArray(list)&&list.length){
+      kingdomVillages=list;kingdomLoaded=true;
+      if(current==='Królestwo'){renderKingdomCard();}
+    }
+  }
+}
+function renderKingdom(){
+  const host=$('kingdom-screen');if(!host)return;
+  const atkIds=(s.kingdomAtkTeam||s.team||[0]).slice(0,6);
+  const defIds=(s.kingdomDefTeam||s.team||[0]).slice(0,6);
+  const headHtml=
+    '<div class="km-topbar">'+
+      '<div class="km-tb-left"><h2>'+resIcon('crown',true)+' Królestwo</h2><small>📍 ('+Math.round(s.kingdomPos?.x||1200)+', '+Math.round(s.kingdomPos?.y||800)+') · Marsz: '+(s.kingdomMarches?.length||0)+'/1</small></div>'+
+      '<div class="km-tb-acts">'+
+        '<button class="'+(kmTab==='map'?'primary':'')+'" data-act="km-tab" data-id="map">🗺 Mapa</button>'+
+        '<button class="'+(kmTab==='squads'?'primary':'')+'" data-act="km-tab" data-id="squads">'+resIcon('sword')+' Składy</button>'+
+        (kmTab==='map'?'<button data-act="km-center">🎯 Moja wioska</button><button data-act="km-refresh">↻</button>':'')+
+        '<button class="primary" data-act="go-expedition">← Wyprawa</button>'+
+      '</div>'+
+    '</div>';
+  if(kmTab==='squads'){
+    const renderPicker=(title,actName,picked,accent)=>
+      '<div class="km-squad-box" style="--sqc:'+accent+'">'+
+        '<div class="km-sq-head"><h3>'+title+' ('+picked.length+'/6)</h3><span class="badge">⚡ '+fmt(squadPowerOf(picked))+' CP</span></div>'+
+        '<div class="km-sq-roster">'+(s.roster||[]).map(hid=>{
+          const h=SP.heroes[hid];if(!h)return '';
+          const on=picked.includes(hid);
+          return '<button type="button" class="km-hero-pick '+(on?'active':'')+'" data-act="'+actName+'" data-id="'+hid+'">'+portraitHtml(hid)+'<b>'+esc(h.name)+'</b><small>Lv.'+(s.levels?.[hid]||1)+'</small></button>';
+        }).join('')+'</div>'+
+      '</div>';
+    host.innerHTML=headHtml+
+      '<div class="km-squads-wrap"><div class="km-squads-grid">'+
+        renderPicker(resIcon('sword')+' Skład Ataku (Marsze)','km-toggle-atk',atkIds,'#ff6b57')+
+        renderPicker(resIcon('shield')+' Skład Obrony (Twoja Wioska)','km-toggle-def',defIds,'#52b8ff')+
+      '</div></div>';
+    paintPortraits(host);
+    return;
+  }
+  host.innerHTML=headHtml+
+    '<div class="km-boss-radar" id="km-boss-radar"></div>'+
+    '<div class="km-full-vp" id="km-viewport"><div class="km-inner" id="km-inner" style="width:'+(SpKingdom?.W||5200)+'px;height:'+(SpKingdom?.H||3600)+'px"><canvas id="kingdom-canvas" width="'+(SpKingdom?.W||5200)+'" height="'+(SpKingdom?.H||3600)+'"></canvas></div></div>'+
+    '<div class="km-bottom-dock"><div class="km-card" id="km-card"></div><div class="km-log" id="km-log"></div></div>';
+  bindKingdomEvents();
+  if(!kmState.inited){kmState.inited=true;requestAnimationFrame(()=>focusKingdomOn(s.kingdomPos?.x||2600,s.kingdomPos?.y||1800,0.65));}
+  else applyKingdomTransform();
+  renderKingdomCard();renderKingdomLog();
+  if(!kingdomLoaded)loadKingdomVillages();
+  if(typeof SpKingdom!=='undefined'&&$('kingdom-canvas')){
+    const bosses=SpKingdom.getActiveBosses(s);
+    SpKingdom.render($('kingdom-canvas'),kingdomVillages,bosses,s.kingdomMarches,kingdomSelectedId,performance.now()/1000);
+    updateKingdomBossRadar(bosses);
+  }
+}
+function renderMail(){
+  const list=s.mail||[];
+  const unread=list.filter(m=>!m.read).length;
+  $('view').innerHTML=
+    '<div class="rank-head"><div><h2>'+resIcon('mail',true)+' Poczta · Raporty z walk</h2><small>Nagrane starcia z Mapy Królestwa</small></div>'+
+      '<div class="controls">'+(unread?'<button data-act="mail-read-all">✓ Oznacz przeczytane</button>':'')+(list.length?'<button class="danger" data-act="mail-clear">🗑 Wyczyść</button>':'')+'</div></div>'+
+    (list.length?'<div class="mail-list">'+list.map(m=>{
+      const dtStr=new Date(m.at||Date.now()).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'});
+      const atk=m.atkSpec||{name:s.name,team:[],levels:[]};
+      const def=m.defSpec||{name:'Obrońca',team:[],levels:[]};
+      return '<article class="mail-card '+(m.won?'win':'lose')+(m.read?'':' unread')+'">'+
+        '<div class="mail-top"><b>'+(m.won?resIcon('sword')+' Zwycięstwo':resIcon('shield')+' Porażka')+' · '+esc(def.name)+(!m.read?' <em class="mail-new-badge">NOWY</em>':'')+'</b><small>🕒 '+dtStr+' · '+Math.max(1,m.duration||8)+'s</small></div>'+
+        '<div class="mail-squads">'+
+          '<div class="mail-side"><small>'+resIcon('sword')+' '+esc(atk.name)+'</small><div class="mail-faces">'+(atk.team||[]).map(hid=>portraitHtml(hid)).join('')+'</div></div>'+
+          '<span class="mail-vs">VS</span>'+
+          '<div class="mail-side"><small>'+resIcon('shield')+' '+esc(def.name)+'</small><div class="mail-faces">'+(def.team||[]).map(hid=>portraitHtml(hid)).join('')+'</div></div>'+
+        '</div>'+
+        '<div class="mail-foot">'+
+          '<div class="mail-loot">'+(m.won?'<span>Łup: <b>+'+fmt(m.lootGold||0)+' '+resIcon('gold')+'</b> · <b>+'+(m.lootOre||0)+' '+resIcon('ore')+'</b></span>':'<span class="muted">Brak łupu — obrońca utrzymał zamek</span>')+'</div>'+
+          '<button type="button" class="primary" data-act="mail-replay" data-id="'+esc(m.id)+'">▶ Odtwórz nagranie walki</button>'+
+        '</div>'+
+      '</article>';
+    }).join('')+'</div>':'<div class="info-box"><p class="muted">Skrzynka jest pusta. Wyślij marsz na wioskę w zakładce <b>'+resIcon('crown')+' Królestwo</b>, aby otrzymać raport i nagranie walki!</p></div>');
+  paintPortraits($('view'));
+  if(unread){
+    list.forEach(m=>{m.read=true;});
+    save();updateNavBadges();
+  }
+}
+
+async function loadGuilds(){
+  if(typeof SpCloud!=='undefined'){
+    guildsCache=await SpCloud.fetchGuilds();
+    guildsLoaded=true;
+    if(current==='Gildia')renderGuild();
+  }
+}
+function renderGuild(){
+  const myG=s.guildId?guildsCache.find(g=>g.id===s.guildId):null;
+  const ghLv=s.buildings?.guildhall||0;
+  if(s.guildId){
+    const g=myG||{id:s.guildId,name:s.guildName||'Twoja Gildia',tag:s.guildTag||'GLD',banner:'#3a7ad9',emblem:'🛡',description:'',leader_name:s.name,memberCount:1,totalPower:SpCore.power(s),members:[]};
+    $('view').innerHTML=
+      '<div class="guild-banner-card" style="--gb:'+(g.banner||'#3a7ad9')+'">'+
+        '<div class="gb-crest">'+(g.emblem||'🛡')+'</div>'+
+        '<div class="gb-info"><h2><em class="km-gtag" style="background:'+(g.banner||'#3a7ad9')+'">['+esc(g.tag)+']</em> '+esc(g.name)+'</h2>'+
+        (g.description?'<p>'+esc(g.description)+'</p>':'')+
+        '<div class="gb-stats"><span>👥 '+Math.max(1,g.memberCount||1)+' graczy</span><span>⚡ '+fmt(Math.max(SpCore.power(s),g.totalPower||0))+' CP</span><span>🛡 Sala Gildii Lv.'+ghLv+' (+'+(ghLv*5)+'% ATK)</span></div></div>'+
+        '<div class="gb-acts"><button class="primary" data-act="go-kingdom">♛ Królestwo</button><button class="danger" data-act="guild-leave">Opuść</button></div>'+
+      '</div>'+
+      '<div class="info-box"><h3>👥 Członkowie gildii</h3><div class="guild-members">'+(g.members&&g.members.length?g.members.map(m=>
+        '<div class="guild-member-row"><canvas width="44" height="44" data-avatar="'+esc(m.avatar||'hero:0')+'"></canvas><div><b>'+esc(m.name)+(m.id===g.leader_id?' 👑':'')+'</b><small>🏰 Ratusz Lv.'+(m.town_hall||1)+'</small></div><strong>⚡ '+fmt(m.power||0)+'</strong></div>'
+      ).join(''):'<p class="muted">Ładowanie listy członków…</p>')+'</div></div>';
+    paintAvatars($('view'));
+    if(!guildsLoaded)loadGuilds();
+    return;
+  }
+  const colors=['#d9483b','#3b82d6','#2d8f5e','#9b4dca','#d99126','#308f9e'];
+  const emblems=['🛡','🐉','⚔','👑','🐺','🔥'];
+  $('view').innerHTML=
+    '<div class="rank-head"><div><h2>🛡 Gildie</h2><small>Dołącz do graczy lub załóż własną gildię (500 ◈)</small></div><button data-act="guild-refresh">↻ Odśwież</button></div>'+
+    '<div class="guild-create-box">'+
+      '<h3>+ Załóż nową gildię (500 ◈)</h3>'+
+      '<div class="gc-row"><input id="gc-name" maxlength="24" placeholder="Nazwa gildii..."><input id="gc-tag" maxlength="4" placeholder="TAG (np. SMOK)"></div>'+
+      '<input id="gc-desc" maxlength="100" placeholder="Krótki opis gildii (opcjonalnie)...">'+
+      '<div class="gc-picks">'+
+        '<div class="gc-swatches">'+colors.map(col=>'<button type="button" class="gc-swatch '+(guildBannerPick===col?'active':'')+'" data-act="gc-color" data-id="'+col+'" style="background:'+col+'"></button>').join('')+'</div>'+
+        '<div class="gc-emblems">'+emblems.map(em=>'<button type="button" class="gc-emb '+(guildEmblemPick===em?'active':'')+'" data-act="gc-emblem" data-id="'+em+'">'+em+'</button>').join('')+'</div>'+
+        '<button type="button" class="primary" data-act="guild-create" '+(s.gold<500?'disabled':'')+'>Załóż · 500 ◈</button>'+
+      '</div>'+
+    '</div>'+
+    '<div class="guild-list">'+(guildsCache.length?guildsCache.map(g=>
+      '<div class="guild-row" style="--gb:'+(g.banner||'#3a7ad9')+'">'+
+        '<span class="gr-emb">'+(g.emblem||'🛡')+'</span>'+
+        '<div class="gr-info"><b><em class="km-gtag" style="background:'+(g.banner||'#3a7ad9')+'">['+esc(g.tag)+']</em> '+esc(g.name)+'</b><small>👑 '+esc(g.leader_name)+' · 👥 '+(g.memberCount||0)+' · ⚡ '+fmt(g.totalPower||0)+' CP</small></div>'+
+        '<button type="button" class="primary" data-act="guild-join" data-id="'+esc(g.id)+'">Dołącz</button>'+
+      '</div>'
+    ).join(''):'<p class="muted">Ładowanie listy gildii…</p>')+'</div>';
+  if(!guildsLoaded)loadGuilds();
 }
 function syncTeamBattle(){
   if(s.phase!=='fight'||!s.battle)return;
@@ -1477,13 +2285,22 @@ function finishFormDrag(){
   d.pin.classList.remove('dragging');
   if(d.moved&&d.x!==null){
     s.formation??={};s.formation[d.id]={x:d.x,y:d.y};
+    if(!s.tutorialDone&&(s.tutorialStep||0)===1){s.tutorialStep=2;lastTutKey='';}
     suppressFormClick=true;
     setTimeout(()=>{suppressFormClick=false;},60);
-    save();renderParty();toast('Pozycja startowa: '+SP.heroes[d.id].name+' (od kolejnego etapu)');
+    save();renderParty();renderTutorial();toast('Pozycja startowa: '+SP.heroes[d.id].name+' (od kolejnego etapu)');
   }
 }
 document.addEventListener('pointerup',finishFormDrag);
 document.addEventListener('pointercancel',finishFormDrag);
+document.addEventListener('click',e=>{
+  if(!s.nameSet&&!e.target.closest('#nick-gate')){e.stopImmediatePropagation();e.preventDefault();return;}
+  if(document.body.classList.contains('tut-lock')&&!e.target.closest('.tut-highlight')&&!e.target.closest('.tut-skip')&&!e.target.closest('.dev-modal')){
+    e.stopImmediatePropagation();e.preventDefault();
+    toast('Kliknij migający, podświetlony element samouczka!');
+    return;
+  }
+},true);
 document.addEventListener('click',e=>{
   const ff=e.target.closest('#formation-field');
   if(ff&&!e.target.closest('.form-pin')&&s.team.includes(formationHero)){
@@ -1493,7 +2310,8 @@ document.addEventListener('click',e=>{
     const pctY=Math.max(8,Math.min(90,(e.clientY-rect.top)/rect.height*100));
     const x=Math.round(30+(pctX/100)*420),y=Math.round(268+(pctY/100)*86);
     s.formation??={};s.formation[formationHero]={x,y};
-    save();renderParty();toast('Pozycja startowa: '+SP.heroes[formationHero].name+' (od kolejnego etapu)');
+    if(!s.tutorialDone&&(s.tutorialStep||0)===1){s.tutorialStep=2;lastTutKey='';}
+    save();renderParty();renderTutorial();toast('Pozycja startowa: '+SP.heroes[formationHero].name+' (od kolejnego etapu)');
     return;
   }
   const v=e.target.closest('[data-view]');if(v){go(views[Number(v.dataset.view)][0]);return;}
@@ -1501,7 +2319,13 @@ document.addEventListener('click',e=>{
   const act=b.dataset.act,id=b.dataset.id,n=Number(id);
   if(act==='slot'){const parent=b.closest('[data-slot]');selectedSlot=parent.dataset.slot;selectedItem=SpCore.heroGear(s,selectedHero)[selectedSlot]||null;}
   else if(act==='inspect')selectedItem=id;
-  else if(act==='equip-hero'){selectedHero=n;selectedItem=SpCore.heroGear(s,selectedHero)[selectedSlot]||null;renderEquipment();return;}
+  else if(act==='equip-hero'){
+    selectedHero=n;selectedItem=SpCore.heroGear(s,selectedHero)[selectedSlot]||null;
+    if(!s.tutorialDone&&(s.tutorialStep||0)===5){s.tutorialDone=true;save();clearTutorialSpotlight();toast('🎉 Samouczek ukończony! Powodzenia w wyprawie!');}
+    renderEquipment();renderTutorial();return;
+  }
+  else if(act==='nick-gate-avatar'){s.avatar=id;renderNickGate();return;}
+  else if(act==='nick-gate-confirm'){submitNickGate();return;}
   else if(act==='unequip'){if(!SpCore.unequipHeroSlot(s,selectedHero,id))return;toast('Zdjęto do schowka');}
   else if(act==='pick-form'){formationHero=n;renderParty();return;}
   else if(act==='chest-region'){chestRegion=n;chestReveal=null;renderCraft();return;}
@@ -1535,6 +2359,8 @@ document.addEventListener('click',e=>{
     applyWorldMapTransform();return;
   }
   else if(act==='claim'){const gold=SpCore.claim(s,id);if(!gold)return;toast('Nagroda · +'+fmt(gold)+' złota · +1 klucz bohatera!');}
+  else if(act==='claim-story'){const gold=SpCore.claimStory(s,id);if(!gold)return;hudQuestsKey='';toast('★ Misja główna · +'+fmt(gold)+' ◈ · +1 🗝!');}
+  else if(act==='story-go'){if(id)go(id);return;}
   else if(act==='arena-refresh'){arenaSeed++;arenaOpps=SpArena.generateOpponents(s,arenaSeed);loadArenaOpponents(arenaSeed);toast('Odświeżono przeciwników!');return;}
   else if(act==='arena-attack'){
     const opp=arenaOpps.find(o=>o.id===id);if(!opp)return;
@@ -1553,32 +2379,121 @@ document.addEventListener('click',e=>{
   else if(act==='village-tab'){villageTab=id;villagePlot=id;renderVillage();return;}
   else if(act==='tut-team'){if((s.tutorialStep||0)<1)s.tutorialStep=1;save();go('Drużyna');return;}
   else if(act==='tut-equip'){if((s.tutorialStep||0)<3)s.tutorialStep=3;save();go('Ekwipunek');return;}
-  else if(act==='tut-done'){s.tutorialDone=true;save();renderTutorial();return;}
+  else if(act==='tut-done'){s.tutorialDone=true;clearTutorialSpotlight();save();renderTutorial();toast('Samouczek pominięty');return;}
+  else if(act==='summon-up'){
+    if(!SpCore.upgradeSummon||!SpCore.upgradeSummon(s,n)){toast('Za mało złota lub esencji');return;}
+    toast('Ulepszono '+SP.summons[n].name+' → Lv.'+(s.summonLevels[n]||1)+'!');
+    changed();return;
+  }
+  else if(act==='switch-pe'){
+    if(!s.tutorialDone&&(s.tutorialStep||0)===5){s.tutorialDone=true;clearTutorialSpotlight();save();renderTutorial();}
+    go(id==='Ekwipunek'?'Ekwipunek':'Drużyna');return;
+  }
+  else if(act==='hero-equip'){selectedHero=n;go('Ekwipunek');return;}
+  else if(act==='go-kingdom'){go('Królestwo');return;}
+  else if(act==='km-tab'){kmTab=id==='squads'?'squads':'map';renderKingdom();return;}
+  else if(act==='km-toggle-atk'||act==='km-toggle-def'){
+    const key=act==='km-toggle-atk'?'kingdomAtkTeam':'kingdomDefTeam';
+    s[key]=Array.isArray(s[key])?s[key]:(s.team||[0]).slice(0,6);
+    if(s[key].includes(n)){
+      if(s[key].length<=1){toast('Skład musi mieć co najmniej 1 bohatera!');return;}
+      s[key]=s[key].filter(x=>x!==n);
+    }else{
+      if(s[key].length>=6){toast('Maksymalnie 6 bohaterów w składzie!');return;}
+      s[key].push(n);
+    }
+    save();if(key==='kingdomDefTeam')syncRank(true);
+    renderKingdom();return;
+  }
+  else if(act==='mail-replay'){
+    const m=(s.mail||[]).find(x=>x.id===id);
+    if(!m||typeof SpArena==='undefined')return;
+    m.read=true;save();updateNavBadges();
+    arenaMatch=SpArena.startCustomMatch(m.atkSpec,m.defSpec,true);
+    go('ArenaFight');return;
+  }
+  else if(act==='replay-to-mail'){arenaMatch=null;go('Poczta');return;}
+  else if(act==='mail-read-all'){(s.mail||[]).forEach(m=>{m.read=true;});save();updateNavBadges();renderMail();return;}
+  else if(act==='mail-clear'){s.mail=[];save();updateNavBadges();renderMail();return;}
+  else if(act==='km-focus-boss'){
+    const bosses=typeof SpKingdom!=='undefined'?SpKingdom.getActiveBosses(s):[];
+    const b=bosses.find(x=>x.id===id&&!x.defeated);
+    if(b){kingdomSelectedId=b.id;focusKingdomOn(b.x,b.y,0.78);renderKingdomCard();}
+    return;
+  }
+  else if(act==='km-center'){focusKingdomOn(s.kingdomPos?.x||2600,s.kingdomPos?.y||1800,0.72);return;}
+  else if(act==='km-refresh'){loadKingdomVillages();toast('Odświeżanie Królestwa…');return;}
+  else if(act==='km-attack'){sendKingdomMarch(id);return;}
+  else if(act==='guild-refresh'){loadGuilds();toast('Odświeżanie gildii…');return;}
+  else if(act==='gc-color'){guildBannerPick=id;renderGuild();return;}
+  else if(act==='gc-emblem'){guildEmblemPick=id;renderGuild();return;}
+  else if(act==='guild-create'){
+    const name=($('gc-name')?.value||'').trim(),tag=($('gc-tag')?.value||'').trim().toUpperCase(),desc=($('gc-desc')?.value||'').trim();
+    if(name.length<2||tag.length<2){toast('Podaj nazwę i TAG gildii (min. 2 znaki)');return;}
+    if(s.gold<500){toast('Potrzebujesz 500 ◈ złota');return;}
+    s.gold-=500;save();hud();
+    SpCloud.createGuild(s,{name,tag,banner:guildBannerPick,emblem:guildEmblemPick,description:desc}).then(res=>{
+      if(!res.ok){s.gold+=500;save();hud();toast(res.error||'Błąd zakładania gildii');return;}
+      toast('Założono gildię ['+tag+'] '+name+'!');
+      guildsLoaded=false;loadGuilds();
+    });
+    return;
+  }
+  else if(act==='guild-join'){
+    const g=guildsCache.find(x=>x.id===id);if(!g)return;
+    SpCloud.joinGuild(s,g).then(()=>{save();toast('Dołączono do gildii '+g.name+'!');guildsLoaded=false;loadGuilds();});
+    return;
+  }
+  else if(act==='guild-leave'){
+    SpCloud.leaveGuild(s).then(()=>{save();toast('Opuszczono gildię.');guildsLoaded=false;loadGuilds();});
+    return;
+  }
+  else if(act==='open-dev'){renderDevModal(true);return;}
+  else if(act==='close-dev'){renderDevModal(false);return;}
+  else if(act==='dev-act'){runDevAction(id);return;}
   else if(act==='close-village-drawer'){villagePlot=null;techTreeScrolled=false;renderVillageDrawer();return;}
   else if(act==='select-tech'){selectedTech=id;renderVillageDrawer();return;}
   else if(act==='go-expedition'){go('Wyprawa');return;}
   else if(act==='go-village'){go('Wioska');return;}
-  else if(act==='br-shuffle'){shuffleLockedHeroes();renderBarracks();return;}
-  else if(act==='br-discover'){
-    if(barracksReveal||(s.heroKeys||0)<1||s.roster.includes(n))return;
-    if(!SpCore.recruitWithKey(s,n)){toast('Brak klucza bohatera');return;}
-    const rar=SpCore.heroAuraRarity(s,n);
-    barracksReveal={id:n,rarity:rar,stage:'charging'};
-    save();hud();renderBarracks();
+  else if(act==='tavern-reroll'){
+    if(!SpCore.paidTavernRefresh(s)){toast('Za mało złota ('+SpCore.TAVERN_REROLL_GOLD+' ◈)');return;}
+    barracksReveal=null;save();hud();renderBarracks();toast('Nowi goście zasiedli w Karczmie!');return;
+  }
+  else if(act==='tavern-reveal'){
+    if(barracksReveal)return;
+    const seat=SpCore.revealTavernSeat(s,n);
+    if(!seat)return;
+    barracksReveal={seatIdx:n,id:seat.id,rarity:seat.rarity,stage:'charging'};
+    save();renderBarracks();
     if(barracksTimer)clearTimeout(barracksTimer);
     barracksTimer=setTimeout(()=>{
       if(barracksReveal){barracksReveal.stage='revealed';renderBarracks();}
-    },750);
+    },680);
     return;
+  }
+  else if(act==='tavern-buy'){
+    if(!SpCore.buyTavernSeat(s,n)){toast('Brak klucza bohatera (🗝 1)');return;}
+    const seat=s.tavern?.slots?.[n];
+    const h=seat?SP.heroes[seat.id]:null;
+    toast('Zrekrutowano: '+(h?h.name:'Bohater')+'!');
+    if(barracksReveal&&barracksReveal.seatIdx===n)barracksReveal=null;
+    save();hud();renderBarracks();changed();return;
   }
   else if(act==='close-br-reveal'){
     if(barracksTimer){clearTimeout(barracksTimer);barracksTimer=null;}
-    const hid=barracksReveal?.id;
     barracksReveal=null;
-    if(hid!==undefined)barracksOrder=barracksOrder.filter(x=>x!==hid);
-    renderBarracks();changed();return;
+    renderBarracks();return;
   }
-  else if(act==='build-plot'){if(!SpCore.upgradeBuilding(s,id)){toast('Za mało złota lub rudy');return;}const b=SpCore.buildingDefs.find(x=>x.key===id);toast((b?b.name:id)+' → Lv.'+(s.buildings[id]||1)+'!');changed();renderVillage();return;}
+  else if(act==='claim-afk'){
+    const got=SpCore.claimAfk(s);
+    if(got){
+      toast('Odebrano AFK: +'+fmt(got.gold||0)+' ◈'+(got.keys?' · +'+got.keys+' 🗝':''));
+      log('Postęp AFK: +'+fmt(got.gold||0)+' złota'+(got.ore?', +'+fmt(got.ore)+' rudy':'')+(got.keys?', +'+got.keys+' kluczy':''));
+      save();hud();
+    }
+    renderAfkModal();return;
+  }
+  else if(act==='build-plot'){if(!SpCore.upgradeBuilding(s,id)){toast('Za mało zasobów, bohaterów lub budowa już trwa');return;}const b=SpCore.buildingDefs.find(x=>x.key===id);const tm=s.buildingTimers?.[id];toast('🔨 Rozpoczęto budowę: '+(b?b.name:id)+(tm?' ('+fmtDur(tm.endsAt-Date.now())+')':'')+'!');changed();renderVillage();return;}
   else if(act==='assign-worker'){const [hStr,bKey]=String(id).split(':');const hid=Number(hStr);if(!SpCore.assignWorker(s,hid,bKey))return;save();renderVillageDrawer();toast((SP.heroes[hid]?.name||'Bohater')+' pracuje teraz w: '+buildingNameOf(bKey));return;}
   else if(act==='upgrade-th'){if(!SpCore.upgradeTownHall(s)){toast('Za mało złota lub rudy');return;}toast('Ratusz ulepszony do Lv.'+s.townHall+'!');changed();renderVillage();return;}
   else if(act==='start-tech'){if(!SpCore.startTech(s,id)){toast('Nie można rozpocząć badania');return;}toast('Rozpoczęto badanie!');changed();renderVillage();return;}
@@ -1587,7 +2502,7 @@ document.addEventListener('click',e=>{
     if(s.wave===19&&s.phase==='fight'){toast('Nie możesz przejść do koszar w trakcie walki z bossem!');return;}
     villagePlot=null;go('Koszary');return;
   }
-  else if(act==='open-quests'){go('Misje');return;}
+  else if(act==='open-quests'){go('Ustawienia');setTimeout(()=>$('profile-quests')?.scrollIntoView({behavior:'smooth',block:'start'}),40);return;}
   else if(act==='reset-request'){resetPending=true;renderSettings();return;}
   else if(act==='reset-cancel'){resetPending=false;renderSettings();return;}
   else if(act==='reset-confirm'){if(resetPending)resetAccount();return;}
@@ -1622,12 +2537,125 @@ document.addEventListener('change',e=>{
   if(e.target.id==='map-region-select'){mapRegion=Number(e.target.value);renderMap();}
   if(e.target.id==='chest-region-select'){chestRegion=Number(e.target.value);chestReveal=null;renderCraft();}
 });
-$('speed').onclick=()=>{s.speed=s.speed%3+1;save();hud();};
+if($('speed'))$('speed').onclick=()=>{s.speed=s.speed%3+1;save();hud();};
 $('close-view').onclick=()=>go('Wyprawa');
 $('view-backdrop').onclick=()=>go('Wyprawa');
 $('player-profile').onclick=()=>go('Ustawienia');
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&current!=='Wyprawa')go('Wyprawa');});
-$('fullscreen').onclick=async()=>{
+function renderDevModal(open=false){
+  const host=$('dev-modal');if(!host)return;
+  if(!open){host.hidden=true;return;}
+  host.hidden=false;
+  host.innerHTML=
+    '<div class="dev-card">'+
+      '<div class="dev-head"><h3>🛠 Menu Deweloperskie (F9)</h3><button type="button" class="vd-close" data-act="close-dev">✕</button></div>'+
+      '<div class="dev-group"><label>💰 Waluty i klucze</label><div class="dev-grid">'+
+        '<button type="button" data-act="dev-act" data-id="gold10k">+10 000 ◈ Złota</button>'+
+        '<button type="button" data-act="dev-act" data-id="gold1m">+1 000 000 ◈ Złota</button>'+
+        '<button type="button" data-act="dev-act" data-id="gems">+1 000 💎 Diamentów</button>'+
+        '<button type="button" data-act="dev-act" data-id="ore">+500 ⛏ Rudy</button>'+
+        '<button type="button" data-act="dev-act" data-id="keys">+50 🗝 Kluczy skrzynek</button>'+
+        '<button type="button" data-act="dev-act" data-id="hkeys">+25 🗝 Kluczy bohaterów</button>'+
+      '</div></div>'+
+      '<div class="dev-group"><label>⚔ Bohaterowie i drużyna</label><div class="dev-grid">'+
+        '<button type="button" class="primary" data-act="dev-act" data-id="all-heroes">🔓 Odblokuj wszystkich ('+SP.heroes.length+')</button>'+
+        '<button type="button" data-act="dev-act" data-id="lvl10">⬆ +10 Lv drużynie</button>'+
+        '<button type="button" data-act="dev-act" data-id="max-rar">🌟 Unikatowa jakość drużynie</button>'+
+        '<button type="button" data-act="dev-act" data-id="all-slots">➕ Wszystkie miejsca + duchy</button>'+
+        '<button type="button" data-act="dev-act" data-id="give-wings">🪽 Dodaj Unikatowe Skrzydła</button>'+
+      '</div></div>'+
+      '<div class="dev-group"><label>🗺 Postęp, Wioska i Testy</label><div class="dev-grid">'+
+        '<button type="button" data-act="dev-act" data-id="unlock-all">🔓 Odblokuj wszystkie funkcje</button>'+
+        '<button type="button" data-act="dev-act" data-id="stage-next">➡ +1 Lokacja</button>'+
+        '<button type="button" data-act="dev-act" data-id="stage-5">⏩ +5 Lokacji</button>'+
+        '<button type="button" data-act="dev-act" data-id="jump-boss">👑 Skocz do Bossa</button>'+
+        '<button type="button" data-act="dev-act" data-id="th-up">🏰 Ratusz +1 Lv</button>'+
+        '<button type="button" data-act="dev-act" data-id="tech-now">⚗ Zakończ badanie</button>'+
+        '<button type="button" data-act="dev-act" data-id="tavern-free">🍺 Odśwież Karczmę</button>'+
+        '<button type="button" data-act="dev-act" data-id="afk-1h">🌙 Symuluj 1h AFK</button>'+
+      '</div></div>'+
+    '</div>';
+}
+function runDevAction(cmd){
+  if(cmd==='gold10k'){s.gold+=10000;toast('+10 000 ◈');}
+  else if(cmd==='gold1m'){s.gold+=1000000;toast('+1 000 000 ◈');}
+  else if(cmd==='gems'){s.gems+=1000;toast('+1 000 💎');}
+  else if(cmd==='ore'){s.ore=(s.ore||0)+500;toast('+500 ⛏ Rudy');}
+  else if(cmd==='keys'){s.keys=(s.keys||0)+50;toast('+50 kluczy skrzynek');}
+  else if(cmd==='hkeys'){s.heroKeys=(s.heroKeys||0)+25;toast('+25 kluczy bohaterów');}
+  else if(cmd==='all-heroes'){
+    SP.heroes.forEach((_,id)=>{if(!s.roster.includes(id))s.roster.push(id);});
+    SpCore.ensureVillageWorkers(s);
+    toast('Odblokowano wszystkich '+SP.heroes.length+' bohaterów!');
+  }
+  else if(cmd==='lvl10'){
+    s.team.forEach(id=>{s.levels[id]=(s.levels[id]||1)+10;});
+    if(s.battle)s.team.forEach(id=>{s.battle.hp[id]=SpCore.heroMax(s,id);});
+    toast('+10 Lv dla całej drużyny!');
+  }
+  else if(cmd==='max-rar'){
+    if(!Array.isArray(s.heroRarities))s.heroRarities=SP.heroes.map(()=>0);
+    s.team.forEach(id=>{s.heroRarities[id]=4;});
+    toast('Drużyna ma teraz Unikatową jakość!');
+  }
+  else if(cmd==='all-slots'){
+    s.slots=Math.max(s.slots,6);
+    s.summonSlots=3;
+    SP.summons.forEach((_,i)=>{if(!s.ownedSummons.includes(i))s.ownedSummons.push(i);if(!s.placed.includes(i))s.placed.push(i);});
+    toast('Odblokowano wszystkie miejsca i duchy!');
+  }
+  else if(cmd==='give-wings'){
+    const w=makeItem('wings',4,Math.max(1,(s.stage||0)+5));
+    s.inventory.push(w);selectedSlot='wings';selectedItem=w.id;
+    toast('Dodano: '+itemName(w)+'!');
+  }
+  else if(cmd==='unlock-all'){
+    s.unlocked=Math.max(s.unlocked,199);
+    s.buildings??={};s.buildings.guildhall=Math.max(1,s.buildings.guildhall||0);
+    s.tutorialDone=true;clearTutorialSpotlight();
+    toast('Odblokowano wszystkie funkcje, Gildię i 200 lokacji!');
+  }
+  else if(cmd==='stage-next'||cmd==='stage-5'){
+    const add=cmd==='stage-5'?5:1;
+    const next=Math.min(SpWorld.total-1,(s.stage||0)+add);
+    s.unlocked=Math.max(s.unlocked,next);s.stage=next;s.wave=0;
+    SpCore.startWave(s);effects=[];
+    toast('Przeniesiono na Lokację '+(next+1));
+  }
+  else if(cmd==='jump-boss'){
+    s.wave=19;s.bestWave[s.stage]=19;
+    SpCore.startWave(s);effects=[];
+    toast('Skok do Bossa ('+(s.stage+1)+'-20)!');
+  }
+  else if(cmd==='th-up'){s.townHall=(s.townHall||1)+1;toast('Ratusz Lv.'+s.townHall);}
+  else if(cmd==='tech-now'){
+    let any=false;
+    if(s.techResearch){s.techResearch.endsAt=Date.now()-1000;SpCore.checkTechDone(s);any=true;}
+    if(s.buildingTimers){for(const k of Object.keys(s.buildingTimers)){s.buildingTimers[k].endsAt=Date.now()-1000;any=true;}SpCore.checkBuildingsDone(s);}
+    toast(any?'Ukończono badania i budowy!':'Brak aktywnych badań ani budów');
+  }
+  else if(cmd==='tavern-free'){SpCore.refreshTavern(s);toast('Karczma odświeżona!');}
+  else if(cmd==='afk-1h'){
+    SpCore.accumulateAfk(s,3600);
+    renderDevModal(false);go('Wyprawa');renderAfkModal();
+  }
+  updateSummonSlots();save();nav();hud();renderTeam();renderTutorial();
+  if(current!=='Wyprawa'&&current!=='Wioska'&&current!=='Koszary'&&current!=='ArenaFight')renderView();
+  if(current==='Wioska')renderVillage();
+  if(current==='Koszary')renderBarracks();
+}
+document.addEventListener('keydown',e=>{
+  if(e.key==='F9'||(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==='d')){
+    e.preventDefault();
+    const host=$('dev-modal');
+    renderDevModal(host?host.hidden:true);
+    return;
+  }
+  if(e.key==='Escape'){
+    if($('dev-modal')&&!$('dev-modal').hidden){renderDevModal(false);return;}
+    if(current!=='Wyprawa'&&s.nameSet&&!document.body.classList.contains('tut-lock'))go('Wyprawa');
+  }
+});
+if($('fullscreen'))$('fullscreen').onclick=async()=>{
   try{
     if(document.fullscreenElement)await document.exitFullscreen();
     else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
@@ -1727,7 +2755,22 @@ scene.addEventListener('touchend',e=>{
   if(e.touches.length===0){vTouch.mode=null;vTouch.pinchDist=0;}
 });
 scene.addEventListener('touchcancel',()=>{vTouch.mode=null;vTouch.pinchDist=0;});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    tabHiddenAt=Date.now();
+    save();
+  }else if(tabHiddenAt&&s.nameSet){
+    const offSec=Math.floor((Date.now()-tabHiddenAt)/1000);
+    tabHiddenAt=0;
+    if(offSec>=15){
+      SpCore.accumulateAfk(s,offSec);
+      save();
+      if(current==='Wyprawa')renderAfkModal();
+    }
+  }
+});
+window.addEventListener('beforeunload',()=>{save();});
 // Summon slots follow the highest unlocked location.
-function updateSummonSlots(){s.summonSlots=SpCore.summonRules.filter(r=>s.unlocked+1>=r.stage).length;}
-updateSummonSlots();paintAvatar($('player-avatar'),s.avatar||('hero:'+(s.team[0]??0)));nav();hud();renderTeam();overlay();log('Wyprawa rozpoczęta');save();syncRank();
+function updateSummonSlots(){s.summonSlots=Math.min(3,SpCore.summonRules.filter(r=>s.unlocked+1>=r.stage).length);}
+updateSummonSlots();paintAvatar($('player-avatar'),s.avatar||('hero:'+(s.team[0]??0)));nav();hud();renderTeam();overlay();renderNickGate();renderTutorial();renderAfkModal();log('Wyprawa rozpoczęta');save();syncRank();
 requestAnimationFrame(frame);

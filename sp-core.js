@@ -1,7 +1,7 @@
 const SpCore=(()=>{
   const WAVES=20;
   const slotRules=[{stage:3,cost:300},{stage:5,cost:850}];
-  const summonRules=[{stage:2,cost:120},{stage:4,cost:350},{stage:6,cost:750}];
+  const summonRules=[{stage:2,cost:120},{stage:3,cost:350},{stage:4,cost:580},{stage:5,cost:850},{stage:6,cost:1200},{stage:8,cost:2000}];
   function migrate(s){
     if(!s)s=newGame();
     if(s.version===2){
@@ -14,6 +14,7 @@ const SpCore=(()=>{
     }
     if(s.version!==3)return migrate(newGame());
     s.paused=false;
+    s.speed=1;
     s.worldOffset??=0;
     s.xp??=SP.heroes.map(()=>0);
     s.levels=Array.isArray(s.levels)?s.levels:SP.heroes.map(()=>1);
@@ -29,12 +30,14 @@ const SpCore=(()=>{
     s.tech=s.tech&&typeof s.tech==='object'?s.tech:{atk:0,hp:0,mana:0,archer:0};
     if(!s.techResearch||typeof s.techResearch!=='object')s.techResearch=null;
     s.buildings=s.buildings&&typeof s.buildings==='object'?s.buildings:{goldmine:0,quarry:0,watchtower:0,tavern:0};
+    s.buildingTimers=s.buildingTimers&&typeof s.buildingTimers==='object'?s.buildingTimers:{};
     s.buildingFrac=s.buildingFrac&&typeof s.buildingFrac==='object'?s.buildingFrac:{gold:0,ore:0};
     s.arenaRating=Number.isFinite(s.arenaRating)?Math.max(100,Math.floor(s.arenaRating)):1000;
     s.arenaWins=Number.isFinite(s.arenaWins)?Math.max(0,Math.floor(s.arenaWins)):0;
     s.arenaLosses=Number.isFinite(s.arenaLosses)?Math.max(0,Math.floor(s.arenaLosses)):0;
     s.tutorialStep=Number.isFinite(s.tutorialStep)?Math.max(0,Math.floor(s.tutorialStep)):0;
     s.tutorialDone=!!s.tutorialDone;
+    if(typeof s.nameSet!=='boolean')s.nameSet=!!(s.name&&s.name!=='Podróżnik');
     s.formation=s.formation&&typeof s.formation==='object'?s.formation:{};
     if(typeof s.avatar!=='string'||!s.avatar)s.avatar='hero:'+(s.team?.[0]??0);
     if(!s.sixStarterDone){
@@ -59,13 +62,31 @@ const SpCore=(()=>{
       const first=s.team[0]??0;
       s.heroEquipped[first]={...(s.equipped||{})};
     }
-    for(const id of s.team){
+    for(const id of (s.roster||s.team||[])){
       s.heroEquipped[id]??={};
       for(const [slot] of SP.slots)if(s.heroEquipped[id][slot]===undefined)s.heroEquipped[id][slot]=null;
     }
     s.progress??=Object.fromEntries(SpWorld.quests.map(q=>[q.key,0]));
     s.accountXp??=Math.max(0,(s.progress.waves||0)*35+s.stage*100);
     s.claims??=Object.fromEntries(SpWorld.quests.map(q=>[q.key,0]));
+    s.storyClaims=s.storyClaims&&typeof s.storyClaims==='object'?s.storyClaims:{};
+    if(!s.tavern||!Array.isArray(s.tavern.slots))refreshTavern(s);
+    if(!s.kingdomPos||!Number.isFinite(s.kingdomPos.x)||!Number.isFinite(s.kingdomPos.y)){
+      s.kingdomPos={x:randInt(420,4780),y:randInt(360,3240)};
+    }
+    s.defeatedBosses=s.defeatedBosses&&typeof s.defeatedBosses==='object'?s.defeatedBosses:{};
+    if(typeof s.guildId!=='string')s.guildId=null;
+    if(typeof s.guildName!=='string')s.guildName='';
+    if(typeof s.guildTag!=='string')s.guildTag='';
+    if(!Array.isArray(s.kingdomMarches))s.kingdomMarches=[];
+    if(!Array.isArray(s.raidLog))s.raidLog=[];
+    if(!Array.isArray(s.mail))s.mail=[];
+    if(!Array.isArray(s.summonLevels))s.summonLevels=[];
+    while(s.summonLevels.length<SP.summons.length)s.summonLevels.push(1);
+    if(!Array.isArray(s.kingdomAtkTeam)||!s.kingdomAtkTeam.length)s.kingdomAtkTeam=(s.team||[0]).slice(0,6);
+    if(!Array.isArray(s.kingdomDefTeam)||!s.kingdomDefTeam.length)s.kingdomDefTeam=(s.team||[0]).slice(0,6);
+    if(!Number.isFinite(s.lastSeen))s.lastSeen=Date.now();
+    if(s.pendingAfk&&typeof s.pendingAfk!=='object')s.pendingAfk=null;
     s.mana??=SP.heroes.map((_,id)=>manaMax(s,id));
     while(s.mana.length<SP.heroes.length)s.mana.push(manaMax(s,s.mana.length));
     ensureVillageWorkers(s);
@@ -81,7 +102,7 @@ const SpCore=(()=>{
     return s.heroEquipped[id];
   };
   const findItemOwner=(s,itemId)=>{
-    for(const id of s.team){
+    for(const id of (s.roster||s.team||[])){
       const g=heroGear(s,id);
       for(const [slot] of SP.slots)if(g[slot]===itemId)return {hero:id,slot};
     }
@@ -101,7 +122,7 @@ const SpCore=(()=>{
     return out;
   };
   function equipHero(s,heroId,itemId){
-    if(!s.team.includes(heroId))return false;
+    if(!(s.roster||s.team||[]).includes(heroId))return false;
     const it=s.inventory.find(i=>i.id===itemId);if(!it)return false;
     const owner=findItemOwner(s,itemId);
     if(owner)heroGear(s,owner.hero)[owner.slot]=null;
@@ -118,8 +139,6 @@ const SpCore=(()=>{
   }
   function removeFromTeam(s,heroId){
     if(s.team.length<=1||!s.team.includes(heroId))return false;
-    // Unequip all gear from removed hero back to the shared stash.
-    s.heroEquipped[heroId]=emptyGear();
     s.team=s.team.filter(id=>id!==heroId);
     return true;
   }
@@ -135,7 +154,11 @@ const SpCore=(()=>{
   const powerParts=s=>({
     equipment:equippedItems(s).reduce((n,i)=>n+itemPower(i),0),
     heroes:s.team.reduce((n,id)=>n+100+s.levels[id]*18,0),
-    summons:s.placed.reduce((n,id)=>n+15+SP.summons[id].heal*2,0)
+    summons:s.placed.reduce((n,id)=>{
+      const sm=SP.summons[id];if(!sm)return n;
+      const lv=s.summonLevels?.[id]||1;
+      return n+25+Math.round((sm.heal+(sm.dmg||0))*2*(1+(lv-1)*0.22));
+    },0)
   });
   const power=s=>Object.values(powerParts(s)).reduce((a,b)=>a+b,0);
   const accountLevel=s=>s.townHall||1;
@@ -211,26 +234,28 @@ const SpCore=(()=>{
     equippedItems(s).forEach(i=>Object.entries(i.stats).forEach(([k,v])=>result[k]+=v));return result;
   }
   const buildingDefs=[
-    {key:'goldmine',   name:'Kopalnia złota',   desc:'+2 złota/s za poziom (pasywny dochód)',     icon:'⛏',  baseGold:100, baseOre:0,  maxPerTh:2, reqTh:1},
-    {key:'quarry',     name:'Kamieniołom',      desc:'+0.25 rudy/s za poziom (surowce)',          icon:'🪨', baseGold:120, baseOre:0,  maxPerTh:2, reqTh:1},
-    {key:'farm',       name:'Farma',            desc:'+1.5 złota/s i +4% HP drużyny / poz.',      icon:'🌾', baseGold:110, baseOre:0,  maxPerTh:2, reqTh:1},
-    {key:'lumber',     name:'Tartak',           desc:'+0.2 rudy/s i +2% ataku / poz.',            icon:'🪵', baseGold:130, baseOre:0,  maxPerTh:2, reqTh:1},
-    {key:'smithy',     name:'Kuźnia',           desc:'+5% obrażeń drużyny / poz.',                icon:'⚒',  baseGold:180, baseOre:4,  maxPerTh:2, reqTh:2},
-    {key:'watchtower', name:'Wieża strażnicza', desc:'+6% maks. HP drużyny / poz.',               icon:'🗼', baseGold:180, baseOre:5,  maxPerTh:2, reqTh:2},
-    {key:'tavern',     name:'Karczma',          desc:'+8% złota z potyczek / poz.',               icon:'🍺', baseGold:200, baseOre:6,  maxPerTh:2, reqTh:2},
-    {key:'market',     name:'Targowisko',       desc:'+10% złota z potyczek / poz.',              icon:'🏪', baseGold:220, baseOre:6,  maxPerTh:2, reqTh:2},
-    {key:'academy',    name:'Akademia',         desc:'+8% regeneracji many / poz.',               icon:'📚', baseGold:260, baseOre:9,  maxPerTh:2, reqTh:3},
-    {key:'alchemist',  name:'Alchemik',         desc:'+6% obrażeń i +6% HP / poz.',               icon:'🧪', baseGold:280, baseOre:10, maxPerTh:2, reqTh:3},
-    {key:'stable',     name:'Stajnia',          desc:'+4% ataku i +1 złota/s / poz.',             icon:'🐎', baseGold:270, baseOre:8,  maxPerTh:2, reqTh:3},
-    {key:'chapel',     name:'Kaplica',          desc:'+8% maks. HP i +5% regeneracji many / poz.',icon:'⛪', baseGold:340, baseOre:14, maxPerTh:2, reqTh:4},
-    {key:'treasury',   name:'Skarbiec',         desc:'+4 złota/s za poziom (bogactwo wioski)',    icon:'💰', baseGold:360, baseOre:16, maxPerTh:2, reqTh:4},
-    {key:'windmill',   name:'Wiatrak',          desc:'+2.5 złota/s i +4% maks. HP / poz.',        icon:'🌬', baseGold:150, baseOre:2,  maxPerTh:2, reqTh:1},
-    {key:'deepmine',   name:'Głęboka kopalnia', desc:'+3 złota/s i +0.3 rudy/s / poz.',           icon:'⛏',  baseGold:210, baseOre:5,  maxPerTh:2, reqTh:2},
-    {key:'sawmill2',   name:'Leśny tartak',     desc:'+0.35 rudy/s i +3% ataku / poz.',           icon:'🪓', baseGold:200, baseOre:4,  maxPerTh:2, reqTh:2},
-    {key:'fishery',    name:'Przystań rybacka', desc:'+3 złota/s i +5% regeneracji many / poz.',  icon:'🎣', baseGold:220, baseOre:5,  maxPerTh:2, reqTh:2},
+    {key:'guildhall',  name:'Sala Gildii',      desc:'Odblokowuje zakładkę Gildie oraz +5% ataku drużyny / poz.', icon:'🛡',  baseGold:160, baseOre:2,  maxPerTh:2, reqTh:1, reqHeroes:6},
+    {key:'goldmine',   name:'Kopalnia złota',   desc:'+2 złota/s za poziom (pasywny dochód)',     icon:'⛏',  baseGold:100, baseOre:0,  maxPerTh:2, reqTh:1, reqHeroes:6},
+    {key:'quarry',     name:'Kamieniołom',      desc:'+0.25 rudy/s za poziom (surowce)',          icon:'🪨', baseGold:120, baseOre:0,  maxPerTh:2, reqTh:1, reqHeroes:6},
+    {key:'farm',       name:'Farma',            desc:'+1.5 złota/s i +4% HP drużyny / poz.',      icon:'🌾', baseGold:110, baseOre:0,  maxPerTh:2, reqTh:1, reqHeroes:6},
+    {key:'lumber',     name:'Tartak',           desc:'+0.2 rudy/s i +2% ataku / poz.',            icon:'🪵', baseGold:130, baseOre:0,  maxPerTh:2, reqTh:1, reqHeroes:6},
+    {key:'windmill',   name:'Wiatrak',          desc:'+2.5 złota/s i +4% maks. HP / poz.',        icon:'🌬', baseGold:150, baseOre:2,  maxPerTh:2, reqTh:1, reqHeroes:7},
+    {key:'smithy',     name:'Kuźnia',           desc:'+5% obrażeń drużyny / poz.',                icon:'⚒',  baseGold:180, baseOre:4,  maxPerTh:2, reqTh:2, reqHeroes:8},
+    {key:'watchtower', name:'Wieża strażnicza', desc:'+6% maks. HP drużyny / poz.',               icon:'🗼', baseGold:180, baseOre:5,  maxPerTh:2, reqTh:2, reqHeroes:8},
+    {key:'tavern',     name:'Gospoda',          desc:'+8% złota z potyczek / poz.',               icon:'🍺', baseGold:200, baseOre:6,  maxPerTh:2, reqTh:2, reqHeroes:9},
+    {key:'market',     name:'Targowisko',       desc:'+10% złota z potyczek / poz.',              icon:'🏪', baseGold:220, baseOre:6,  maxPerTh:2, reqTh:2, reqHeroes:9},
+    {key:'deepmine',   name:'Głęboka kopalnia', desc:'+3 złota/s i +0.3 rudy/s / poz.',           icon:'⛏',  baseGold:210, baseOre:5,  maxPerTh:2, reqTh:2, reqHeroes:10},
+    {key:'sawmill2',   name:'Leśny tartak',     desc:'+0.35 rudy/s i +3% ataku / poz.',           icon:'🪓', baseGold:200, baseOre:4,  maxPerTh:2, reqTh:2, reqHeroes:10},
+    {key:'fishery',    name:'Przystań rybacka', desc:'+3 złota/s i +5% regeneracji many / poz.',  icon:'🎣', baseGold:220, baseOre:5,  maxPerTh:2, reqTh:2, reqHeroes:11},
+    {key:'academy',    name:'Akademia',         desc:'+8% regeneracji many / poz.',               icon:'📚', baseGold:260, baseOre:9,  maxPerTh:2, reqTh:3, reqHeroes:12},
+    {key:'alchemist',  name:'Alchemik',         desc:'+6% obrażeń i +6% HP / poz.',               icon:'🧪', baseGold:280, baseOre:10, maxPerTh:2, reqTh:3, reqHeroes:13},
+    {key:'stable',     name:'Stajnia',          desc:'+4% ataku i +1 złota/s / poz.',             icon:'🐎', baseGold:270, baseOre:8,  maxPerTh:2, reqTh:3, reqHeroes:14},
+    {key:'chapel',     name:'Kaplica',          desc:'+8% maks. HP i +5% regeneracji many / poz.',icon:'⛪', baseGold:340, baseOre:14, maxPerTh:2, reqTh:4, reqHeroes:16},
+    {key:'treasury',   name:'Skarbiec',         desc:'+4 złota/s za poziom (bogactwo wioski)',    icon:'💰', baseGold:360, baseOre:16, maxPerTh:2, reqTh:4, reqHeroes:18},
   ];
   const featureUnlocks={
     'Wyprawa':     {label:'Od początku',            check:()=>true},
+    'Królestwo':   {label:'Od początku',            check:()=>true},
     'Drużyna':     {label:'Od początku',            check:()=>true},
     'Ustawienia':  {label:'Od początku',            check:()=>true},
     'Ekwipunek':   {label:'Lokacja 1 · Fala 4',     check:s=>(s.unlocked||0)>=1||(s.bestWave?.[0]||0)>=3||(s.wave||0)>=3},
@@ -238,6 +263,7 @@ const SpCore=(()=>{
     'Skrzynki':    {label:'Lokacja 2',              check:s=>(s.unlocked||0)>=1},
     'Mapa':        {label:'Lokacja 2',              check:s=>(s.unlocked||0)>=1},
     'Wioska':      {label:'Lokacja 3',              check:s=>(s.unlocked||0)>=2},
+    'Gildia':      {label:'Zbuduj Salę Gildii w Wiosce', check:s=>(s.buildings?.guildhall||0)>=1},
     'Przywołańce': {label:'Lokacja 4',              check:s=>(s.unlocked||0)>=3},
     'Arena':       {label:'Lokacja 5',              check:s=>(s.unlocked||0)>=4},
     'Ranking':     {label:'Lokacja 6',              check:s=>(s.unlocked||0)>=5},
@@ -252,17 +278,60 @@ const SpCore=(()=>{
       ore:lv===0?d.baseOre:Math.round((d.baseOre+2)*Math.pow(1.45,lv))
     };
   };
+  function assignRandomHeroesToBuilding(s,key,count=2){
+    s.villageWorkers??={};
+    const roster=s.roster||[];
+    // Prefer completely free heroes first; if none left, borrow spare heroes from core buildings with >1 worker
+    let pool=roster.filter(id=>!s.villageWorkers[id]);
+    if(pool.length<count){
+      const spare=roster.filter(id=>CORE_BUILDINGS.includes(s.villageWorkers[id])&&workersAt(s,s.villageWorkers[id]).length>1);
+      pool=[...pool,...spare];
+    }
+    for(let i=pool.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      const tmp=pool[i];pool[i]=pool[j];pool[j]=tmp;
+    }
+    for(const hid of pool.slice(0,count)){
+      s.villageWorkers[hid]=key;
+    }
+  }
+  function buildingBuildSec(s,key){
+    const d=buildingDefs.find(b=>b.key===key);if(!d)return 15;
+    const lv=s.buildings?.[key]||0;
+    return Math.round((15+((d.reqTh||1)-1)*12)*Math.pow(1.45,lv));
+  }
   function upgradeBuilding(s,key){
     const d=buildingDefs.find(b=>b.key===key);if(!d)return false;
     if((s.townHall||1)<(d.reqTh||1))return false;
     s.buildings??={};
+    s.buildingTimers??={};
+    if(s.buildingTimers[key])return false;
     const lv=s.buildings[key]||0;
+    if(lv===0&&(s.roster?.length||0)<(d.reqHeroes||6))return false;
     if(lv>=(s.townHall||1)*d.maxPerTh)return false;
     const c=buildingCost(s,key);
     if(s.gold<c.gold||(s.ore||0)<c.ore)return false;
     s.gold-=c.gold;s.ore=(s.ore||0)-c.ore;
-    s.buildings[key]=lv+1;
+    const sec=buildingBuildSec(s,key);
+    s.buildingTimers[key]={endsAt:Date.now()+sec*1000,totalSec:sec,targetLv:lv+1};
     return true;
+  }
+  function checkBuildingsDone(s){
+    if(!s.buildingTimers||typeof s.buildingTimers!=='object')return [];
+    const now=Date.now(),done=[];
+    for(const key of Object.keys(s.buildingTimers)){
+      const tm=s.buildingTimers[key];
+      if(!tm||now<tm.endsAt)continue;
+      s.buildings??={};
+      const prevLv=s.buildings[key]||0;
+      s.buildings[key]=tm.targetLv||(prevLv+1);
+      delete s.buildingTimers[key];
+      if(prevLv===0)assignRandomHeroesToBuilding(s,key,2);
+      ensureVillageWorkers(s);
+      const d=buildingDefs.find(b=>b.key===key);
+      done.push({key,name:d?d.name:key,lv:s.buildings[key]});
+    }
+    return done;
   }
   const CORE_BUILDINGS=['ratusz','tech','koszary'];
   const isBuildingBuilt=(s,key)=>CORE_BUILDINGS.includes(key)||(s.buildings?.[key]||0)>0;
@@ -278,14 +347,27 @@ const SpCore=(()=>{
       const hid=Number(k);
       if(!(s.roster||[]).includes(hid)||!built.includes(s.villageWorkers[k]))delete s.villageWorkers[k];
     }
-    for(const id of (s.roster||[])){
-      if(!s.villageWorkers[id]){
-        let best=built[0],bestCount=Infinity;
-        for(const bKey of built){
-          const cnt=workersAt(s,bKey).length;
-          if(cnt<bestCount){bestCount=cnt;best=bKey;}
-        }
-        s.villageWorkers[id]=best;
+    // Enforce max 2 workers per building (clears old excess assignments from previous saves so extra heroes roam freely!)
+    for(const bKey of built){
+      const list=workersAt(s,bKey).sort((a,b)=>a-b);
+      if(list.length>2){
+        for(const extraId of list.slice(2))delete s.villageWorkers[extraId];
+      }
+    }
+    // Ensure the 3 starter buildings each have 2 of the initial starter heroes (0..5)
+    for(const bKey of CORE_BUILDINGS){
+      const cur=workersAt(s,bKey).length;
+      if(cur<2){
+        const freeStarters=(s.roster||[]).filter(id=>id<6&&!s.villageWorkers[id]);
+        for(const hid of freeStarters.slice(0,2-cur))s.villageWorkers[hid]=bKey;
+      }
+    }
+    // Any built non-core building with 0 workers picks up to 2 free heroes
+    for(const bKey of built){
+      if(CORE_BUILDINGS.includes(bKey))continue;
+      if(workersAt(s,bKey).length===0){
+        const free=(s.roster||[]).filter(id=>!s.villageWorkers[id]);
+        for(const hid of free.slice(0,2))s.villageWorkers[hid]=bKey;
       }
     }
   }
@@ -328,7 +410,7 @@ const SpCore=(()=>{
   function heroMax(s,id){
     const b=s.buildings||{};
     const hpMult=1+(s.tech?.hp||0)*.10+(s.tech?.armor||0)*.12+(s.tech?.titan||0)*.14+(b.watchtower||0)*.06+(b.farm||0)*.04+(b.alchemist||0)*.06+(b.chapel||0)*.08+(b.windmill||0)*.04;
-    return Math.round((120+s.levels[id]*15+totals(s).wytrzymałość*2)*hpMult);
+    return Math.round((260+s.levels[id]*32+totals(s).wytrzymałość*4.5)*hpMult);
   }
   function bump(s,key,n=1){s.progress[key]=(s.progress[key]||0)+n;}
   function manaMax(s,id){return 100+s.levels[id]*2;}
@@ -337,7 +419,7 @@ const SpCore=(()=>{
     const bd=s.buildings||{};
     const manaMult=1+(s.tech?.mana||0)*.12+(s.tech?.crit||0)*.08+(s.tech?.ascend||0)*.15+(bd.academy||0)*.08+(bd.chapel||0)*.05+(bd.fishery||0)*.05+workersAt(s,'tech').length*.04;
     for(const id of s.team){
-      s.mana[id]=Math.min(manaMax(s,id),s.mana[id]+7*manaMult*dt);
+      s.mana[id]=Math.min(manaMax(s,id),s.mana[id]+10*manaMult*dt);
       if(!b?.skillTimers?.[id])continue;
       const skills=SpWorld.skills(id);
       b.skillTimers[id]=b.skillTimers[id].map((t,j)=>s.levels[id]>=skills[j].level?Math.max(0,t-dt):t);
@@ -345,8 +427,8 @@ const SpCore=(()=>{
   }
   function startWave(s,carriedSkills=null,positions=null){
     const boss=s.wave===WAVES-1,region=SpWorld.regionOf(s.stage);
-    const difficulty=1+s.stage*.035+region*region*.012+s.wave*.012;
-    const hp=Math.round((97+s.stage*3)*difficulty*(boss?5.2:.36));
+    const difficulty=1+s.stage*.045+region*region*.014+s.wave*.016;
+    const hp=Math.round((195+s.stage*11)*difficulty*(boss?6.8:.78));
     const count=Math.min(30,22+Math.floor(s.wave*.5));
     const peasantsEnd=Math.round(count*.50);
     const mongolsEnd=Math.round(count*.75);
@@ -367,6 +449,7 @@ const SpCore=(()=>{
     const enemySummons=boss?0:(s.wave>=2?(s.stage>=10?2:1):0);
     const previous=s.battle?.hp;
     s.battle={enemies:[...enemyMax],enemyMax,rarities,kinds,max:hp,enemySummons,gatherTimer:boss?0.6:1.35,
+      teamBuffs:{atk:0,def:0,haste:0,atkT:0,defT:0,hasteT:0},heroMinions:[],heroSwingCount:{},
       hp:Object.fromEntries(s.team.map(id=>[id,previous?.[id]!==undefined?Math.min(previous[id],heroMax(s,id)):heroMax(s,id)])),
       heroTimers:Object.fromEntries(s.team.map((id,j)=>[id,.2+j*.24])),
       skillTimers:Object.fromEntries(s.team.map(id=>[id,carriedSkills?.[id]||s.battle?.skillTimers?.[id]||SpWorld.skills(id).map(()=>0)])),
@@ -555,12 +638,17 @@ const SpCore=(()=>{
     for(const id of s.team)f.heroFlinch[id]=Math.max(0,(f.heroFlinch[id]||0)-dt);
     f.enemyFlinch=f.enemyFlinch.map(t=>Math.max(0,t-dt));
     b.marks=b.marks.map(m=>m&&m.time>dt?{...m,time:m.time-dt}:null);
+    if(b.teamBuffs){
+      for(const [k,tk] of [['atk','atkT'],['def','defT'],['haste','hasteT']]){
+        if(b.teamBuffs[tk]>0){b.teamBuffs[tk]=Math.max(0,b.teamBuffs[tk]-dt);if(b.teamBuffs[tk]<=0)b.teamBuffs[k]=0;}
+      }
+    }
     // Brief gather phase so the whole enemy wave enters & meets heroes cleanly in the center.
     if((b.gatherTimer||0)>0){
       b.gatherTimer=Math.max(0,b.gatherTimer-dt);
       for(const source of enemies()){
         if(f.spawnDelay[source]>0)continue;
-        f.enemyMoving[source]=SpField.move(f.enemies[source],SpField.enemyHome(source,b.kinds[0]==='boss'),210,dt);
+        f.enemyMoving[source]=SpField.move(f.enemies[source],SpField.enemyHome(source,b.kinds[0]==='boss'),285,dt);
       }
       return events;
     }
@@ -577,12 +665,12 @@ const SpCore=(()=>{
       if(h.role==='Wojownik'){
         const target=f.enemies[aim],radius=b.kinds[aim]==='boss'?68:54;
         const goal=SpField.contact(target,'hero',s.team.indexOf(id),radius);
-        f.heroMoving[id]=SpField.distance(pos,target)>radius+2&&SpField.move(pos,goal,165,dt);
+        f.heroMoving[id]=SpField.distance(pos,target)>radius+2&&SpField.move(pos,goal,235,dt);
         if(SpField.distance(pos,target)>radius+6)continue;
       }else{
         const target=f.enemies[aim],range=SpField.range(h.role);
         if(SpField.distance(pos,target)>range||Math.abs(pos.y-target.y)>56){
-          f.heroMoving[id]=SpField.move(pos,SpField.firingPoint(target,'hero',s.team.indexOf(id),range),145,dt);
+          f.heroMoving[id]=SpField.move(pos,SpField.firingPoint(target,'hero',s.team.indexOf(id),range),210,dt);
           if(SpField.distance(pos,target)>range||Math.abs(pos.y-target.y)>56)continue;
         }
       }
@@ -595,14 +683,24 @@ const SpCore=(()=>{
       const targets=ability?.targets>1
         ? [aim,...available.filter(i=>i!==aim&&SpField.distance(areaCenter,f.enemies[i])<=(h.role==='Wojownik'?105:120))].slice(0,8)
         :[aim];
-      const roleStat=h.role==='Mag'?stats.inteligencja:h.role==='Łucznik'?stats.zręczność:stats.siła;
-      const atkMult=1+(s.tech?.atk||0)*.08+(s.tech?.crit||0)*.10+(s.tech?.titan||0)*.10+(s.tech?.ascend||0)*.15+(h.role==='Łucznik'?(s.tech?.archer||0)*.15:0)+(h.role==='Mag'?(s.tech?.mage||0)*.15:0)+(h.role==='Wojownik'?(s.tech?.warrior||0)*.15:0);
-      const damage=Math.round((12+s.levels[id]*3+stats.atak*.27+roleStat*.8)*(ability?.mult||1)*atkMult);
+      const roleStat=h.role==='Mag'||h.role==='Przywoływacz'||h.role==='Buffer'?stats.inteligencja:h.role==='Łucznik'?stats.zręczność:stats.siła;
+      const buffAtk=1+(b.teamBuffs?.atk||0);
+      const atkMult=(1+(s.tech?.atk||0)*.08+(s.tech?.crit||0)*.10+(s.tech?.titan||0)*.10+(s.tech?.ascend||0)*.15+(h.role==='Łucznik'?(s.tech?.archer||0)*.15:0)+(h.role==='Mag'||h.role==='Przywoływacz'||h.role==='Buffer'?(s.tech?.mage||0)*.15:0)+(h.role==='Wojownik'?(s.tech?.warrior||0)*.15:0))*buffAtk;
+      const damage=Math.round((12+s.levels[id]*3+stats.atak*.27+roleStat*.8)*(ability?.mult||1)*atkMult*(h.role==='Buffer'?0.78:1));
+      const hitCount=ability?(ability.hits||5):(h.hits||3);
+      const critChance=(ability?0.42:0.24)+(s.tech?.crit||0)*0.04;
+      const perHitBase=damage/hitCount;
+      const hitLines=Array.from({length:hitCount},()=>{
+        const crit=Math.random()<critChance;
+        const dmg=Math.max(1,Math.round(perHitBase*(0.88+Math.random()*0.24)*(crit?1.35:1)));
+        return {dmg,crit};
+      });
+      const totalHitDmg=hitLines.reduce((acc,l)=>acc+l.dmg,0);
       let combo=false;
       for(const target of targets){
         const prior=b.marks[target],linked=!!ability&&prior&&prior.hero!==id;
         if(linked)combo=true;
-        b.enemies[target]=Math.max(0,b.enemies[target]-Math.round(damage*(linked?1.35:1)));
+        b.enemies[target]=Math.max(0,b.enemies[target]-Math.round(totalHitDmg*(linked?1.35:1)));
         f.enemyFlinch[target]=.24;
         f.enemies[target].x=Math.min(968,f.enemies[target].x+5);
         if(ability)b.marks[target]={hero:id,time:3};
@@ -613,12 +711,66 @@ const SpCore=(()=>{
           dropEnemy(s,target,events);
         }
       }
-      const basic={melee:'melee',fire:'fireball',ice:'iceground',storm:'lightning',ranged:'ranged'}[h.type];
-      events.push({type:'attack',hero:id,targets,damage,combo,skill:!!ability,fx:ability?.fx||basic,name:ability?.name||'Atak podstawowy',color:h.color});
-      b.heroTimers[id]=.95+(h.role==='Wojownik'?.15:0);
+      b.heroSwingCount??={};
+      b.heroSwingCount[id]=(b.heroSwingCount[id]||0)+1;
+      // Buffer heroes grant team-wide buffs + light team heal on skill or every 3rd swing!
+      if(h.role==='Buffer'&&(ability||b.heroSwingCount[id]%3===1)){
+        b.teamBuffs??={atk:0,def:0,haste:0,atkT:0,defT:0,hasteT:0};
+        const bk=h.buffKind||'all';
+        if(bk==='atk'||bk==='all'){b.teamBuffs.atk=Math.max(b.teamBuffs.atk,bk==='all'?0.22:0.32);b.teamBuffs.atkT=6.5;}
+        if(bk==='def'||bk==='all'){b.teamBuffs.def=Math.max(b.teamBuffs.def,bk==='all'?0.20:0.30);b.teamBuffs.defT=6.5;}
+        if(bk==='haste'||bk==='all'){b.teamBuffs.haste=Math.max(b.teamBuffs.haste,bk==='all'?0.18:0.26);b.teamBuffs.hasteT=6.5;}
+        const healAmt=Math.round((10+s.levels[id]*2.5+stats.inteligencja*.35)*(ability?1.4:0.8));
+        for(const aid of alive()){
+          const gain=Math.min(healAmt,heroMax(s,aid)-b.hp[aid]);
+          if(gain>0)b.hp[aid]+=gain;
+        }
+        events.push({type:'teamBuff',hero:id,buffKind:bk,color:h.color,name:h.skill});
+      }
+      // Summoner / Necromancer heroes summon spectral minions that fight alongside the party!
+      if(h.role==='Przywoływacz'&&(ability||b.heroSwingCount[id]%3===1)){
+        b.heroMinions??=[];
+        const ownCount=b.heroMinions.filter(m=>m.owner===id).length;
+        if(ownCount<2&&b.heroMinions.length<6){
+          const mx=Math.min(820,pos.x+38+ownCount*18),my=Math.max(274,Math.min(346,pos.y+(ownCount?12:-12)));
+          b.heroMinions.push({owner:id,kind:h.summonKind||'skeleton',color:h.color,x:mx,y:my,timer:0.65,life:15,atk:Math.round(10+s.levels[id]*2.2+stats.inteligencja*.55)});
+          events.push({type:'minionSpawn',hero:id,kind:h.summonKind||'skeleton',x:mx,y:my,color:h.color});
+        }
+      }
+      const basic={melee:'melee',fire:'fireball',ice:'iceground',storm:'lightning',ranged:'ranged',summoner:'lightning',buffer:'nature'}[h.type]||'melee';
+      events.push({type:'attack',hero:id,targets,damage:totalHitDmg,hitLines,combo,skill:!!ability,fx:ability?.fx||basic,name:ability?.name||'Atak podstawowy',color:h.color});
+      const hasteFactor=Math.max(0.55,1-(b.teamBuffs?.haste||0));
+      b.heroTimers[id]=(.56+(h.role==='Wojownik'?.08:0))*hasteFactor;
       if(ability){b.skillTimers[id][chosen]=ability.cooldown;s.mana[id]-=ability.mana;}
     }
+    // Tick summoned hero minions (skeletons, wolves, golems, wraiths, imps, spirits)
+    if(b.heroMinions&&b.heroMinions.length){
+      const pres=present();
+      for(const m of b.heroMinions){
+        m.life-=dt;
+        if(!pres.length)continue;
+        let best=pres[0],bestD=Infinity;
+        for(const ei of pres){const d=SpField.distance(m,f.enemies[ei]);if(d<bestD){bestD=d;best=ei;}}
+        const ep=f.enemies[best];
+        if(bestD>56)SpField.move(m,{x:ep.x-42,y:ep.y},175,dt);
+        m.timer-=dt;
+        if(m.timer<=0&&bestD<=78&&b.enemies[best]>0){
+          m.timer=1.1;
+          const mdmg=Math.round((m.atk||14)*(1+(b.teamBuffs?.atk||0)));
+          b.enemies[best]=Math.max(0,b.enemies[best]-mdmg);
+          f.enemyFlinch[best]=.18;
+          events.push({type:'minionHit',x:ep.x,y:ep.y,color:m.color,damage:mdmg});
+          if(b.enemies[best]===0){
+            bump(s,'kills');if(b.kinds[best]==='boss')bump(s,'bosses');
+            events.push({type:'death',side:'enemy',x:ep.x,y:ep.y,kind:b.kinds[best],form:SpField.form(SpWorld.loc(s.stage).theme,best,b.kinds[best])});
+            dropEnemy(s,best,events);
+          }
+        }
+      }
+      b.heroMinions=b.heroMinions.filter(m=>m.life>0);
+    }
     if(!enemies().length){
+      if(b.heroMinions)b.heroMinions=[];
       if((b.enemySummons||0)>0){
         for(let si=0;si<b.enemySummons;si++){
           events.push({type:'enemySummonDeath',summon:si,x:925-si*64,y:230+si*65});
@@ -631,10 +783,52 @@ const SpCore=(()=>{
     b.healTimer-=dt;
     if(b.healTimer<=0&&s.placed.length){
       for(const summon of s.placed){
-        const target=alive().sort((a,z)=>b.hp[a]-b.hp[z])[0];
-        if(target===undefined)break;
-        const amount=Math.max(0,Math.min(SP.summons[summon].heal+stats.wytrzymałość*.2,heroMax(s,target)-b.hp[target]));
-        b.hp[target]+=amount;if(amount>0){bump(s,'heals');events.push({type:'heal',summon,hero:target,amount:Math.round(amount)});}
+        const sm=SP.summons[summon];if(!sm)continue;
+        const lv=s.summonLevels?.[summon]||1;
+        const scale=1+(lv-1)*0.22;
+        const healBase=Math.round((sm.heal+stats.wytrzymałość*.22)*scale);
+        if(sm.kind==='angel'){
+          for(const aid of alive()){
+            const amount=Math.max(0,Math.min(Math.round(healBase*0.65),heroMax(s,aid)-b.hp[aid]));
+            if(amount>0){b.hp[aid]+=amount;bump(s,'heals');events.push({type:'heal',summon,hero:aid,amount});}
+          }
+          b.teamBuffs??={atk:0,def:0,haste:0,atkT:0,defT:0,hasteT:0};
+          b.teamBuffs.atk=Math.max(b.teamBuffs.atk,0.18);b.teamBuffs.atkT=Math.max(b.teamBuffs.atkT,3.5);
+          b.teamBuffs.haste=Math.max(b.teamBuffs.haste,0.14);b.teamBuffs.hasteT=Math.max(b.teamBuffs.hasteT,3.5);
+        }else{
+          const target=alive().sort((a,z)=>b.hp[a]-b.hp[z])[0];
+          if(target!==undefined){
+            const amount=Math.max(0,Math.min(healBase,heroMax(s,target)-b.hp[target]));
+            b.hp[target]+=amount;if(amount>0){bump(s,'heals');events.push({type:'heal',summon,hero:target,amount:Math.round(amount)});}
+          }
+        }
+        if(sm.kind==='mana'){
+          for(const aid of alive())s.mana[aid]=Math.min(manaMax(s,aid),(s.mana[aid]||0)+Math.round(9*scale));
+        }
+        if(sm.kind==='shield'){
+          b.teamBuffs??={atk:0,def:0,haste:0,atkT:0,defT:0,hasteT:0};
+          b.teamBuffs.def=Math.max(b.teamBuffs.def,0.18);b.teamBuffs.defT=Math.max(b.teamBuffs.defT,3.5);
+        }
+        if(sm.kind==='dragon'){
+          b.teamBuffs??={atk:0,def:0,haste:0,atkT:0,defT:0,hasteT:0};
+          b.teamBuffs.atk=Math.max(b.teamBuffs.atk,0.15);b.teamBuffs.atkT=Math.max(b.teamBuffs.atkT,3.5);
+        }
+        if((sm.dmg||0)>0){
+          const pres=present();
+          const maxT=sm.kind==='dragon'?3:sm.kind==='phoenix'||sm.kind==='angel'?2:1;
+          const hitDmg=Math.round((sm.dmg+stats.inteligencja*0.35)*scale);
+          for(const ei of pres.slice(0,maxT)){
+            if(b.enemies[ei]<=0)continue;
+            b.enemies[ei]=Math.max(0,b.enemies[ei]-hitDmg);
+            f.enemyFlinch[ei]=0.18;
+            events.push({type:'minionHit',x:f.enemies[ei].x,y:f.enemies[ei].y,color:sm.color,damage:hitDmg});
+            if(b.enemies[ei]===0){
+              bump(s,'kills');if(b.kinds[ei]==='boss')bump(s,'bosses');
+              events.push({type:'death',side:'enemy',x:f.enemies[ei].x,y:f.enemies[ei].y,kind:b.kinds[ei],form:SpField.form(SpWorld.loc(s.stage).theme,ei,b.kinds[ei])});
+              dropEnemy(s,ei,events);
+            }
+          }
+        }
       }
       b.healTimer=1;
     }
@@ -657,12 +851,13 @@ const SpCore=(()=>{
       if(b.bossWindup>0){
         b.bossWindup-=dt;
         if(b.bossWindup<=0){
+          const quakeDmg=Math.max(8,Math.round((10+s.stage*2.2)*(s.stage<2?0.65:1+(s.stage-1)*0.14)));
           for(const id of alive()){
-            b.hp[id]=Math.max(0,b.hp[id]-Math.max(10,Math.round(15+s.stage*.7)));b.stun[id]=1.8;
+            b.hp[id]=Math.max(0,b.hp[id]-quakeDmg);b.stun[id]=1.5;
             f.heroFlinch[id]=.35;f.heroes[id].x=Math.max(24,f.heroes[id].x-28);
             if(!b.hp[id])events.push({type:'death',side:'hero',hero:id,x:f.heroes[id].x,y:f.heroes[id].y});
           }
-          events.push({type:'quake'});b.bossCooldown=8;
+          events.push({type:'quake'});b.bossCooldown=7.5;
         }
       }else{
         b.bossCooldown-=dt;
@@ -674,9 +869,9 @@ const SpCore=(()=>{
       if(f.spawnDelay[source]>0)continue;
       const epos=f.enemies[source];
       if(!epos)continue;
-      if(epos.x>992)SpField.move(epos,{x:955,y:epos.y},160,dt);
+      if(epos.x>992)SpField.move(epos,{x:955,y:epos.y},220,dt);
       if(b.kinds[source]==='healer'){
-        f.enemyMoving[source]=SpField.move(epos,SpField.enemyHome(source),125,dt);
+        f.enemyMoving[source]=SpField.move(epos,SpField.enemyHome(source),175,dt);
         continue;
       }
       const living=alive();if(!living.length)break;
@@ -689,7 +884,7 @@ const SpCore=(()=>{
         const radius=b.kinds[source]==='boss'?65:52;
         const goal=SpField.contact(targetPos,'enemy',source,radius);
         const dGoal=SpField.distance(pos,goal);
-        f.enemyMoving[source]=dGoal>10&&SpField.move(pos,goal,b.kinds[source]==='boss'?110:142,dt);
+        f.enemyMoving[source]=dGoal>10&&SpField.move(pos,goal,b.kinds[source]==='boss'?155:195,dt);
         // Allow all 3 outer melee ring rows (up to +58px from inner radius) to swing cleanly.
         if(SpField.distance(pos,targetPos)>radius+58&&dGoal>16)continue;
       }else{
@@ -698,7 +893,7 @@ const SpCore=(()=>{
         if(dTarget>range){
           const fp=SpField.firingPoint(targetPos,'enemy',source,range);
           fp.y=SpField.enemyHome(source).y;
-          f.enemyMoving[source]=SpField.move(pos,fp,134,dt);
+          f.enemyMoving[source]=SpField.move(pos,fp,185,dt);
         }
         // Generous firing slack so separation pushes never freeze ranged attackers.
         if(dTarget>range+65)continue;
@@ -707,15 +902,18 @@ const SpCore=(()=>{
       b.enemyTimers[source]-=dt;
       if(b.enemyTimers[source]<=0&&alive().length){
         const crowd=b.kinds.length>1?Math.sqrt(2.2/b.kinds.length):1;
-        const earlyScale=.28+Math.min(.72,s.stage*.045);
+        // Gentle early-stage damage so unupgraded starters win easily, then steep progression scaling later!
+        const earlyScale=0.14+Math.min(0.28,s.stage*0.075);
+        const lateScale=1+Math.pow(Math.max(0,s.stage-2),1.38)*0.22;
         const rDmg=b.kinds[source]==='boss'?1:([1,1.25,1.55,1.85][b.rarities?.[source]||0]||1);
-        const damage=Math.max(1,Math.round(((13+(s.stage+1)*1.4+s.wave*.32+(b.kinds[0]==='boss'?12:0))*crowd-stats.obrona*.1)*earlyScale*rDmg));
+        const defMult=Math.max(0.55,1-(b.teamBuffs?.def||0));
+        const damage=Math.max(1,Math.round(((13+(s.stage+1)*1.8+s.wave*.45+(b.kinds[0]==='boss'?14:0))*crowd-stats.obrona*.12)*earlyScale*lateScale*rDmg*defMult));
         b.hp[hero]=Math.max(0,b.hp[hero]-damage);
         f.heroFlinch[hero]=.18;
         f.heroes[hero].x=Math.max(24,f.heroes[hero].x-(b.kinds[source]==='boss'?6:1.2));
         if(!b.hp[hero])events.push({type:'death',side:'hero',hero,x:f.heroes[hero].x,y:f.heroes[hero].y});
         events.push({type:'enemy',hero,source,kind:b.kinds[source]==='caster'?'enemyBolt':b.kinds[source]==='archer'?'enemyArrow':'enemySlash',damage});
-        b.enemyTimers[source]=b.kinds[source]==='boss'?1.5:1.9+(source%5)*.14;
+        b.enemyTimers[source]=b.kinds[source]==='boss'?0.90:1.05+(source%5)*.08;
       }
     }
     // Keep enemy army nicely spread out so they never collapse into a single overlapping blob.
@@ -758,12 +956,125 @@ const SpCore=(()=>{
   }
   function buySlot(s){const r=slotRules[s.slots-3];if(!r||s.unlocked+1<r.stage||s.gold<r.cost)return false;s.gold-=r.cost;s.slots++;return true;}
   function recruit(s,id){if(!SP.heroes[id]||s.roster.includes(id)||s.unlocked+1<id-1||s.gold<160)return false;s.gold-=160;s.roster.push(id);return true;}
-  function buySummon(s,i){const r=summonRules[i];if(!r||s.ownedSummons.includes(i)||s.unlocked+1<r.stage||s.gold<r.cost)return false;s.gold-=r.cost;s.ownedSummons.push(i);return true;}
+  function buySummon(s,i){const sm=SP.summons[i];if(!sm||s.ownedSummons.includes(i)||s.unlocked+1<sm.stage||s.gold<sm.cost)return false;s.gold-=sm.cost;s.ownedSummons.push(i);if(!Array.isArray(s.summonLevels))s.summonLevels=SP.summons.map(()=>1);s.summonLevels[i]=1;return true;}
+  function summonUpgradeCost(s,i){
+    const lv=s.summonLevels?.[i]||1;
+    return {gold:Math.round(140*Math.pow(1.48,lv-1)),essence:Math.round(2+lv*1.5)};
+  }
+  function upgradeSummon(s,i){
+    if(!s.ownedSummons.includes(i))return false;
+    const c=summonUpgradeCost(s,i);
+    if(s.gold<c.gold||(s.essence||0)<c.essence)return false;
+    s.gold-=c.gold;s.essence=(s.essence||0)-c.essence;
+    s.summonLevels??=SP.summons.map(()=>1);
+    s.summonLevels[i]=(s.summonLevels[i]||1)+1;
+    return true;
+  }
   function craft(s,slot,rarity){
     const ore=10*(rarity+1),essence=rarity>=2?rarity*2:0,gold=60*(rarity+1);
     if(!SP.slots.some(([k])=>k===slot)||!SP.rarities[rarity]||s.ore<ore||s.essence<essence||s.gold<gold)return null;
     s.ore-=ore;s.essence-=essence;s.gold-=gold;
     const item=makeItem(slot,rarity,s.unlocked+1);s.inventory.push(item);bump(s,'crafts');return item;
+  }
+  const TAVERN_SLOTS=6,TAVERN_REFRESH_MS=180000,TAVERN_REROLL_GOLD=150;
+  function refreshTavern(s){
+    const locked=SP.heroes.map((_,id)=>id).filter(id=>!(s.roster||[]).includes(id));
+    for(let i=locked.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      const tmp=locked[i];locked[i]=locked[j];locked[j]=tmp;
+    }
+    const slots=locked.slice(0,TAVERN_SLOTS).map(id=>({
+      id,
+      rarity:rollRarity(0),
+      revealed:false,
+      bought:false
+    }));
+    s.tavern={slots,nextRefresh:Date.now()+TAVERN_REFRESH_MS};
+    return s.tavern;
+  }
+  function checkTavernRefresh(s){
+    if(!s.tavern||!Array.isArray(s.tavern.slots)||Date.now()>=(s.tavern.nextRefresh||0)){
+      refreshTavern(s);
+      return true;
+    }
+    // Mark any seat whose hero was already acquired elsewhere as bought
+    for(const seat of s.tavern.slots){
+      if(seat&&(s.roster||[]).includes(seat.id))seat.bought=true;
+    }
+    return false;
+  }
+  function revealTavernSeat(s,idx){
+    checkTavernRefresh(s);
+    const seat=s.tavern?.slots?.[idx];
+    if(!seat||seat.bought)return null;
+    seat.revealed=true;
+    return seat;
+  }
+  function buyTavernSeat(s,idx){
+    checkTavernRefresh(s);
+    const seat=s.tavern?.slots?.[idx];
+    if(!seat||seat.bought||(s.heroKeys||0)<1||(s.roster||[]).includes(seat.id))return false;
+    s.heroKeys-=1;
+    s.roster.push(seat.id);
+    if(!Array.isArray(s.heroRarities))s.heroRarities=SP.heroes.map((_,i)=>SP.heroes[i].rarity||0);
+    s.heroRarities[seat.id]=seat.rarity;
+    seat.revealed=true;
+    seat.bought=true;
+    ensureVillageWorkers(s);
+    return true;
+  }
+  function paidTavernRefresh(s){
+    if(s.gold<TAVERN_REROLL_GOLD)return false;
+    s.gold-=TAVERN_REROLL_GOLD;
+    refreshTavern(s);
+    return true;
+  }
+  const storyQuests=[
+    {id:'st-loc2',    icon:'⚑', name:'Przejdź Lokację 1 (Fala 20)',    go:'Wyprawa',     gold:220, goal:20,
+      show:s=>s.tutorialDone&&(s.unlocked||0)<1,
+      prog:s=>(s.unlocked||0)>=1?20:Math.min(20,maxWave(s,0)+1)},
+    {id:'st-chest',   icon:'🗝', name:'Otwórz pierwszą Skrzynkę',       go:'Skrzynki',    gold:300, goal:1,
+      show:s=>isUnlocked(s,'Skrzynki'),
+      prog:s=>(s.progress?.chests||0)>=1?1:0},
+    {id:'st-map',     icon:'🗺', name:'Odkryj Mapę Świata',             go:'Mapa',        gold:240, goal:1,
+      show:s=>isUnlocked(s,'Mapa'),
+      prog:s=>(s.progress?.mapVisited||0)>=1?1:0},
+    {id:'st-village', icon:'⌂', name:'Wioska: zbuduj pierwszy budynek',go:'Wioska',      gold:400, goal:1,
+      show:s=>isUnlocked(s,'Wioska'),
+      prog:s=>Object.values(s.buildings||{}).some(v=>v>0)?1:0},
+    {id:'st-tech',    icon:'⚗', name:'Ośrodek: rozpocznij badanie',    go:'Wioska',      gold:420, goal:1,
+      show:s=>isUnlocked(s,'Wioska')&&Object.values(s.buildings||{}).some(v=>v>0),
+      prog:s=>(s.techResearch||Object.values(s.tech||{}).some(v=>v>0))?1:0},
+    {id:'st-barracks',icon:'🍺', name:'Karczma: odkryj i zrekrutuj bohatera',go:'Koszary',gold:500, goal:1,
+      show:s=>isUnlocked(s,'Wioska'),
+      prog:s=>(s.roster?.length||0)>6?1:0},
+    {id:'st-summon',  icon:'✧', name:'Kup i wystaw Przywołańca',       go:'Przywołańce', gold:550, goal:1,
+      show:s=>isUnlocked(s,'Przywołańce'),
+      prog:s=>(s.placed?.length||0)>=1?1:0},
+    {id:'st-arena',   icon:'⚔', name:'Zagraj pierwszą walkę na Arenie',go:'Arena',       gold:650, goal:1,
+      show:s=>isUnlocked(s,'Arena'),
+      prog:s=>((s.arenaWins||0)+(s.arenaLosses||0))>=1?1:0},
+    {id:'st-rank',    icon:'🏆', name:'Sprawdź swoje miejsce w Rankingu',go:'Ranking',    gold:750, goal:1,
+      show:s=>isUnlocked(s,'Ranking'),
+      prog:s=>(s.progress?.rankVisited||0)>=1?1:0},
+  ];
+  function activeStoryQuest(s){
+    for(const q of storyQuests){
+      if(s.storyClaims?.[q.id])continue;
+      if(!q.show(s))continue;
+      const prog=Math.min(q.goal,q.prog(s));
+      return {q,prog,goal:q.goal,ratio:Math.min(1,prog/q.goal),ready:prog>=q.goal};
+    }
+    return null;
+  }
+  function claimStory(s,id){
+    const q=storyQuests.find(x=>x.id===id);
+    if(!q||s.storyClaims?.[id]||!q.show(s))return 0;
+    if(q.prog(s)<q.goal)return 0;
+    s.storyClaims??={};s.storyClaims[id]=true;
+    s.gold+=q.gold;
+    s.heroKeys=(s.heroKeys||0)+1;
+    return q.gold;
   }
   function claim(s,key){
     const q=SpWorld.quests.find(q=>q.key===key);if(!q)return 0;
@@ -790,8 +1101,58 @@ const SpCore=(()=>{
     const slot=SP.slots[randInt(0,SP.slots.length-1)][0];
     const stage=region*20+c.offset;
     const item=makeItem(slot,rarity,stage);
-    s.inventory.push(item);bump(s,'loot');bump(s,'crafts');
+    s.inventory.push(item);bump(s,'loot');bump(s,'crafts');bump(s,'chests');
     return item;
   }
-  return {WAVES,slotRules,summonRules,chestDefs,techDefs,techUnlocked,buildingDefs,buildingCost,upgradeBuilding,isBuildingBuilt,workersAt,ensureVillageWorkers,assignWorker,villageIncomeTick,featureUnlocks,isUnlocked,unlockText,townHallCost,upgradeTownHall,techCost,techDurationSec,startTech,checkTechDone,recruitWithKey,migrate,equippedItems,heroGear,findItemOwner,equipHero,unequipHeroSlot,removeFromTeam,heroTotals,power,powerParts,accountLevel,totals,heroAuraRarity,heroMax,manaMax,startWave,createLoot,tick,maxWave,retry,jumpWave,selectLocation,buySlot,recruit,buySummon,craft,openChest,claim,upgradeCost,upgrade};
+  function calcAfkRates(s){
+    const b=s.buildings||{};
+    const st=Math.max(0,s.stage||0),wv=Math.max(0,s.wave||0);
+    const stageMult=1+st*0.32+wv*0.035;
+    const wm=k=>1+workersAt(s,k).length*0.25;
+    const vGps=((b.goldmine||0)*2*wm('goldmine')+(b.farm||0)*1.5*wm('farm')+(b.stable||0)*1*wm('stable')+(b.treasury||0)*4*wm('treasury')+(b.windmill||0)*2.5*wm('windmill')+(b.deepmine||0)*3*wm('deepmine')+(b.fishery||0)*3*wm('fishery'))*(1+(s.tech?.econ||0)*0.15);
+    const vOps=(b.quarry||0)*0.25*wm('quarry')+(b.lumber||0)*0.2*wm('lumber')+(b.deepmine||0)*0.3*wm('deepmine')+(b.sawmill2||0)*0.35*wm('sawmill2');
+    const goldPerMin=Math.round(30*stageMult+vGps*60);
+    const orePerMin=+(1.1*(1+st*0.14)+vOps*60).toFixed(2);
+    const essencePerMin=+(0.7*(1+st*0.15)).toFixed(2);
+    const keysPerHour=+(4.5+Math.min(20,st*0.55)).toFixed(2);
+    const killsPerMin=Math.round(6+Math.min(18,st*0.4+(s.team?.length||6)*0.5));
+    return {goldPerMin,orePerMin,essencePerMin,keysPerHour,killsPerMin};
+  }
+  function accumulateAfk(s,elapsedSec){
+    const sec=Math.min(43200,Math.floor(elapsedSec||0));
+    if(sec<15)return null;
+    const r=calcAfkRates(s);
+    const mins=sec/60;
+    const gold=Math.max(1,Math.round(r.goldPerMin*mins));
+    const ore=Math.max(0,Math.round(r.orePerMin*mins));
+    const essence=Math.max(0,Math.round(r.essencePerMin*mins));
+    const rawKeys=r.keysPerHour*(sec/3600);
+    const keys=Math.floor(rawKeys)+(Math.random()<(rawKeys-Math.floor(rawKeys))?1:0);
+    const kills=Math.max(1,Math.round(r.killsPerMin*mins));
+    const prev=s.pendingAfk||{seconds:0,gold:0,ore:0,essence:0,keys:0,kills:0};
+    s.pendingAfk={
+      seconds:Math.min(43200,(prev.seconds||0)+sec),
+      gold:(prev.gold||0)+gold,
+      ore:(prev.ore||0)+ore,
+      essence:(prev.essence||0)+essence,
+      keys:(prev.keys||0)+keys,
+      kills:(prev.kills||0)+kills,
+      stage:s.stage||0,
+      wave:s.wave||0
+    };
+    return s.pendingAfk;
+  }
+  function claimAfk(s){
+    const p=s.pendingAfk;
+    if(!p)return null;
+    s.gold+=p.gold||0;
+    s.ore=(s.ore||0)+(p.ore||0);
+    s.essence=(s.essence||0)+(p.essence||0);
+    s.keys=(s.keys||0)+(p.keys||0);
+    if(p.kills)bump(s,'kills',p.kills);
+    s.pendingAfk=null;
+    s.lastSeen=Date.now();
+    return p;
+  }
+  return {WAVES,slotRules,summonRules,chestDefs,techDefs,techUnlocked,buildingDefs,buildingCost,buildingBuildSec,upgradeBuilding,checkBuildingsDone,isBuildingBuilt,workersAt,ensureVillageWorkers,assignWorker,villageIncomeTick,calcAfkRates,accumulateAfk,claimAfk,featureUnlocks,isUnlocked,unlockText,storyQuests,activeStoryQuest,claimStory,TAVERN_REFRESH_MS,TAVERN_REROLL_GOLD,refreshTavern,checkTavernRefresh,revealTavernSeat,buyTavernSeat,paidTavernRefresh,townHallCost,upgradeTownHall,techCost,techDurationSec,startTech,checkTechDone,recruitWithKey,migrate,equippedItems,heroGear,findItemOwner,equipHero,unequipHeroSlot,removeFromTeam,heroTotals,power,powerParts,accountLevel,totals,heroAuraRarity,heroMax,manaMax,startWave,createLoot,tick,maxWave,retry,jumpWave,selectLocation,buySlot,recruit,buySummon,summonUpgradeCost,upgradeSummon,craft,openChest,claim,upgradeCost,upgrade};
 })();

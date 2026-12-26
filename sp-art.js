@@ -605,7 +605,8 @@ const SpArt=(()=>{
     boots:'<path d="M21 8 41 8 39 29 47 35 52 39 51 48 18 48 15 41 21 28Z"/>',
     shoulders:'<path d="M8 32 14 17 26 13 31 25 26 38 13 42Z M35 25 40 13 52 17 57 32 51 42 38 38Z"/>',
     legs:'<path d="M18 8 46 8 44 24 48 50 35 50 32 27 29 50 16 50 20 24Z"/>',
-    cape:'<path d="M22 9 32 14 42 9 46 28 55 48 42 45 32 51 21 45 9 48 18 28Z"/>'
+    cape:'<path d="M22 9 32 14 42 9 46 28 55 48 42 45 32 51 21 45 9 48 18 28Z"/>',
+    wings:'<path d="M32 34C22 14 10 10 4 16C8 26 6 36 14 44C20 42 26 40 32 38C38 40 44 42 50 44C58 36 56 26 60 16C54 10 42 14 32 34Z"/>'
   };
   const rarityPal=[
     {main:'#c9d4e0',dark:'#788594',light:'#f5f9ff',trim:'#d9b25f'}, // Common
@@ -698,6 +699,16 @@ const SpArt=(()=>{
         '<rect x="27" y="8" width="10" height="10" rx="2" fill="'+pal.trim+'" stroke="'+ink+'" stroke-width="2.4"/>'+
         '<ellipse cx="22" cy="36" rx="5.5" ry="4.5" fill="'+pal.trim+'" stroke="'+ink+'" stroke-width="2.4"/>'+
         '<ellipse cx="42" cy="36" rx="5.5" ry="4.5" fill="'+pal.trim+'" stroke="'+ink+'" stroke-width="2.4"/>';
+    }else if(item.slot==='wings'){
+      // Radiant feathered fantasy wings with golden clasp!
+      body=
+        '<path d="M31 35C22 14 11 10 4 16C6 24 8 30 14 33C9 36 10 43 17 46C22 44 27 41 31 38Z" fill="'+pal.main+'" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>'+
+        '<path d="M33 35C42 14 53 10 60 16C58 24 56 30 50 33C55 36 54 43 47 46C42 44 37 41 33 38Z" fill="'+pal.main+'" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>'+
+        '<path d="M29 33C22 20 14 16 8 19C12 24 18 28 28 35Z" fill="'+pal.light+'" opacity=".8"/>'+
+        '<path d="M35 33C42 20 50 16 56 19C52 24 46 28 36 35Z" fill="'+pal.light+'" opacity=".8"/>'+
+        '<path d="M12 26 24 34M14 37 26 37M52 26 40 34M50 37 38 37" stroke="'+pal.dark+'" stroke-width="2" stroke-linecap="round" opacity=".55"/>'+
+        '<circle cx="32" cy="36" r="5" fill="'+pal.trim+'" stroke="'+ink+'" stroke-width="2.4"/>'+
+        '<circle cx="32" cy="36" r="2.2" fill="'+col+'"/>';
     }else{
       // Flowing cartoon cloak with gold clasp!
       body=

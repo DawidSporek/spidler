@@ -2,7 +2,7 @@
 // Single unified landmass, smooth biome blending, rich villages/landmarks in EVERY zone & ONE curvy non-crossing trail.
 const SpWorldMap = (() => {
   const INK = '#16181f';
-  const W = 4600, H = 2800;
+  const W = 4600, H = 3000;
 
   const ZONES = [
     { id: 0, x: 220,  y: 880,  w: 840, h: 620, dir: 'R', theme: 'ash',     rgb: [124, 212, 78],  tint: '#ffe366', label: 'Zielone Równiny', town: 'Lipowa' },
@@ -270,11 +270,35 @@ const SpWorldMap = (() => {
     c.restore();
   }
 
-  function getContinentBlobs() {
-    const blobs = [];
-    for (const z of ZONES) blobs.push([z.x + z.w / 2, z.y + z.h / 2, z.w * 0.68, z.h * 0.72]);
-    blobs.push([2300, 1360, 1320, 560], [1340, 1220, 680, 480], [3260, 1280, 680, 520], [2280, 740, 780, 360], [2280, 1940, 960, 380]);
-    return blobs;
+  // ONE single continuous mainland continent: solid land on North, West & East,
+  // and ONE clean sweeping natural coastline along the South (ZERO bumpy semicircle blobs!).
+  const COAST_PTS = [
+    [-60, 2340], [260, 2410], [620, 2520], [1020, 2640], [1420, 2600],
+    [1820, 2630], [2200, 2575], [2580, 2655], [2980, 2625], [3380, 2640],
+    [3760, 2550], [4120, 2440], [4400, 2320], [W + 60, 2240]
+  ];
+  function coastYAt(x) {
+    for (let i = 0; i < COAST_PTS.length - 1; i++) {
+      const [x1, y1] = COAST_PTS[i], [x2, y2] = COAST_PTS[i + 1];
+      if (x <= x2 || i === COAST_PTS.length - 2) {
+        const t = Math.max(0, Math.min(1, (x - x1) / ((x2 - x1) || 1)));
+        return y1 + (y2 - y1) * t;
+      }
+    }
+    return 2560;
+  }
+  function traceMainland(c, offsetY = 0) {
+    c.beginPath();
+    c.moveTo(-60, -60);
+    c.lineTo(W + 60, -60);
+    c.lineTo(W + 60, COAST_PTS[COAST_PTS.length - 1][1] + offsetY);
+    for (let i = COAST_PTS.length - 1; i > 0; i--) {
+      const a = COAST_PTS[i], b = COAST_PTS[i - 1];
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2 + offsetY;
+      c.quadraticCurveTo(a[0], a[1] + offsetY, mx, my);
+    }
+    c.lineTo(COAST_PTS[0][0], COAST_PTS[0][1] + offsetY);
+    c.closePath();
   }
 
   // Build smooth sweeping curvy non-crossing S-curve spline points through all 200 stages!
@@ -301,66 +325,38 @@ const SpWorldMap = (() => {
     cv.width = W; cv.height = H;
     const c = cv.getContext('2d');
 
-    // Helper: draw crisp angular rocky cliff polygon around a blob (ZERO blurry pixels & NO round semicircles!)
-    const cliffPoly = (bx, by, rx, ry, seed, padX = 0, padY = 0) => {
-      const rr = rng(seed);
-      const sides = 12;
-      const pts = [];
-      for (let i = 0; i < sides; i++) {
-        const ang = (i / sides) * Math.PI * 2;
-        const j = 0.86 + rr() * 0.28;
-        pts.push([bx + Math.cos(ang) * (rx * j + padX), by + Math.sin(ang) * (ry * j + padY)]);
-      }
-      c.beginPath();
-      pts.forEach(([x, y], i) => i === 0 ? c.moveTo(x, y) : c.lineTo(x, y));
-      c.closePath();
-    };
-
-    // 1. Crisp sunlit cerulean ocean (matches .wmap-viewport background seamlessly!)
-    const sea = c.createRadialGradient(W * 0.5, H * 0.48, 300, W * 0.5, H * 0.5, 2800);
-    sea.addColorStop(0, '#4bc2fa');
+    // 1. Sunlit southern ocean below the single sweeping coastline
+    const sea = c.createLinearGradient(0, 2200, 0, H);
+    sea.addColorStop(0, '#52c8fc');
     sea.addColorStop(0.55, '#34a3e8');
-    sea.addColorStop(1, '#2b92db');
+    sea.addColorStop(1, '#2687d0');
     c.fillStyle = sea;
     c.fillRect(0, 0, W, H);
 
-    const blobs = getContinentBlobs();
-
-    // 2. Razor-sharp shallow turquoise shelf + white surf foam + thick comic ink shoreline + 3D vertical cliff walls!
-    c.lineJoin = 'miter';
-    c.fillStyle = 'rgba(130, 236, 255, 0.52)';
-    blobs.forEach(([bx, by, rx, ry], idx) => { cliffPoly(bx, by + 10, rx, ry, idx * 43 + 9, 44, 40); c.fill(); });
+    // 2. ONE clean sweeping coastline: turquoise shallows + white surf + extruded 3D cliff wall!
+    c.lineJoin = 'round';
+    c.fillStyle = 'rgba(130, 236, 255, 0.56)';
+    traceMainland(c, 52); c.fill();
 
     c.fillStyle = 'rgba(242, 253, 255, 0.88)';
-    blobs.forEach(([bx, by, rx, ry], idx) => { cliffPoly(bx, by + 8, rx, ry, idx * 43 + 9, 18, 16); c.fill(); });
+    traceMainland(c, 28); c.fill();
 
-    // Thick comic dark outline & extruded 3D dark-rock cliff wall along southern faces!
     c.fillStyle = INK;
-    blobs.forEach(([bx, by, rx, ry], idx) => { cliffPoly(bx, by + 24, rx, ry, idx * 43 + 9, 7, 7); c.fill(); });
+    traceMainland(c, 22); c.fill();
     c.fillStyle = '#5c554c';
-    blobs.forEach(([bx, by, rx, ry], idx) => { cliffPoly(bx, by + 20, rx, ry, idx * 43 + 9, 2, 2); c.fill(); });
+    traceMainland(c, 16); c.fill();
     c.fillStyle = '#786e62';
-    blobs.forEach(([bx, by, rx, ry], idx) => { cliffPoly(bx, by + 10, rx, ry, idx * 43 + 9, 2, 2); c.fill(); });
+    traceMainland(c, 8); c.fill();
 
-    // 3. Sharp vector continent clip mask + smooth biome color blending inside!
+    // 3. Single unified mainland mask + smooth biome color blending across the entire continent!
     const mask = document.createElement('canvas');
     mask.width = W; mask.height = H;
     const mc = mask.getContext('2d');
     mc.fillStyle = '#fff';
-    blobs.forEach(([bx, by, rx, ry], idx) => {
-      const rr = rng(idx * 43 + 9);
-      const sides = 12;
-      mc.beginPath();
-      for (let i = 0; i < sides; i++) {
-        const ang = (i / sides) * Math.PI * 2;
-        const j = 0.86 + rr() * 0.28;
-        const px = bx + Math.cos(ang) * (rx * j), py = by + Math.sin(ang) * (ry * j);
-        if (i === 0) mc.moveTo(px, py); else mc.lineTo(px, py);
-      }
-      mc.closePath(); mc.fill();
-    });
+    traceMainland(mc, 0);
+    mc.fill();
 
-    const lw = 360, lh = 220;
+    const lw = 360, lh = 235;
     const bio = document.createElement('canvas');
     bio.width = lw; bio.height = lh;
     const bc = bio.getContext('2d');
@@ -387,15 +383,16 @@ const SpWorldMap = (() => {
     mc.drawImage(bio, 0, 0, W, H);
     c.drawImage(mask, 0, 0);
 
-    // 4. Crisp rolling cartoon wave crests across the open ocean
+    // 4. Crisp rolling cartoon wave crests across the southern ocean ONLY
     const wr = rng(2026);
     c.lineCap = 'round';
-    for (let i = 0; i < 240; i++) {
-      const wx = wr() * W, wy = wr() * H;
-      const inLand = blobs.some(([bx, by, rx, ry]) => Math.hypot((wx - bx) / (rx * 1.1), (wy - by) / (ry * 1.1)) < 1);
-      if (inLand) continue;
+    for (let i = 0; i < 160; i++) {
+      const wx = wr() * W;
+      const minSeaY = coastYAt(wx) + 75;
+      if (minSeaY >= H - 20) continue;
+      const wy = minSeaY + wr() * (H - minSeaY - 16);
       const wlen = 24 + wr() * 24;
-      c.strokeStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.42)' : 'rgba(215, 246, 255, 0.28)';
+      c.strokeStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.44)' : 'rgba(215, 246, 255, 0.30)';
       c.lineWidth = i % 3 === 0 ? 4 : 3;
       c.beginPath();
       c.moveTo(wx - wlen, wy);
@@ -491,17 +488,14 @@ const SpWorldMap = (() => {
     drawIcePeak(c, 2940, 660, 1.1);
     drawPortalGate(c, 3360, 1080, '#ff8e59', 1.0);
 
-    // 6. Dense biome-matched scenery filling ALL open space (clear of stage pins!)
+    // 6. Dense biome-matched scenery filling the entire mainland right up to North/West/East edges!
     const clearAll = (x, y, dist) => !allPts.some(p => Math.hypot(x - p[0], y - p[1]) < dist);
     const pr = rng(515);
-    for (let i = 0; i < 680; i++) {
-      const tx = 260 + pr() * (W - 520), ty = 220 + pr() * (H - 440);
+    for (let i = 0; i < 820; i++) {
+      const tx = 60 + pr() * (W - 120), ty = 60 + pr() * (H - 360);
+      if (ty > coastYAt(tx) - 55) continue; // stay strictly on land
       if (!clearAll(tx, ty, 44)) continue;
       if (Math.hypot((tx - 2300) / 365, (ty - 1320) / 155) < 1.05) continue; // keep central lake clear
-      // Skip outside main continent bounds loosely
-      const inZone = ZONES.some(z => tx > z.x - 140 && tx < z.x + z.w + 140 && ty > z.y - 120 && ty < z.y + z.h + 120);
-      const inCenter = tx > 980 && tx < 3580 && ty > 620 && ty < 1980;
-      if (!inZone && !inCenter) continue;
 
       const inIce = tx > 1800 && tx < 2820 && ty < 860;
       const inFire = tx > 2560 && ty > 1340;
@@ -538,12 +532,12 @@ const SpWorldMap = (() => {
       }
     }
 
-    drawShip(c, 420, 520, 1.15); drawShip(c, 4120, 390, 1.1);
-    drawShip(c, 4240, 2320, 1.15); drawShip(c, 320, 2440, 1.05);
-    drawShip(c, 1080, 2560, 1.0); drawShip(c, 3440, 260, 0.95);
+    // Sailing ships strictly in the southern sea below the coastline
+    drawShip(c, 580, 2760, 1.15); drawShip(c, 1560, 2820, 1.05);
+    drawShip(c, 2720, 2840, 1.12); drawShip(c, 3980, 2720, 1.15);
 
-    // Decorative cartoon compass rose in bottom-left ocean
-    c.save(); c.translate(320, 2440);
+    // Decorative cartoon compass rose in bottom-left southern sea
+    c.save(); c.translate(220, 2760);
     c.fillStyle = 'rgba(20, 32, 48, 0.65)'; c.strokeStyle = '#ffda63'; c.lineWidth = 4;
     c.beginPath(); c.arc(0, 0, 58, 0, Math.PI * 2); c.fill(); c.stroke();
     c.fillStyle = '#ffe270';

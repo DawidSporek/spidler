@@ -12,7 +12,7 @@ const SpField=(()=>{
   const enemyHome=(j,boss=false)=>boss?{x:680,y:310}:{x:515+(j%6)*44,y:enemyLanes[j%enemyLanes.length]};
   const entry=(j,boss=false)=>({x:995+(Math.floor(j/6)%5)*26,y:boss?310:enemyLanes[j%enemyLanes.length]});
   const scaleAt=y=>.76+(groundY(y)-270)*.0032;
-  const range=role=>role==='Mag'?315:role==='Łucznik'?375:60;
+  const range=role=>role==='Mag'||role==='Przywoływacz'||role==='Buffer'?325:role==='Łucznik'?380:60;
   const enemyRange=kind=>kind==='caster'?320:kind==='archer'?390:52;
   const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
   function move(a,b,speed,dt){

@@ -308,5 +308,40 @@ const SpArena = (() => {
     }
   }
 
-  return { rankOf, generateOpponents, startMatch, tickMatch, renderMatch };
+  function startCustomMatch(atkSpec, defSpec, isReplay = false) {
+    const aTeam = (atkSpec.team && atkSpec.team.length ? atkSpec.team : [0]).slice(0, 6);
+    const dTeam = (defSpec.team && defSpec.team.length ? defSpec.team : [0]).slice(0, 6);
+    const aMult = atkSpec.bonusMult || 1;
+    const dMult = defSpec.bonusMult || 1;
+    const left = aTeam.map((id, i) => buildUnit(id, atkSpec.levels?.[i] || 1, 'left', i, aTeam.length, aMult));
+    const right = dTeam.map((id, i) => buildUnit(id, defSpec.levels?.[i] || 1, 'right', i, dTeam.length, dMult));
+    return {
+      opp: { name: defSpec.name || 'Obrońca', rating: 0, power: defSpec.power || 0, team: dTeam, levels: defSpec.levels || [] },
+      attackerName: atkSpec.name || 'Atakujący',
+      isReplay,
+      units: [...left, ...right],
+      projectiles: [],
+      texts: [],
+      t: 0,
+      done: false,
+      winner: null,
+      rewardGold: 0,
+      ratingDelta: 0,
+    };
+  }
+
+  function simulateRaid(atkSpec, defSpec) {
+    const m = startCustomMatch(atkSpec, defSpec, true);
+    let guard = 0;
+    while (!m.done && guard < 1200) {
+      tickMatch(m, 0.05);
+      guard++;
+    }
+    const leftAlive = m.units.filter(u => u.side === 'left' && u.alive).length;
+    const rightAlive = m.units.filter(u => u.side === 'right' && u.alive).length;
+    const won = m.winner === 'left' || (m.winner === null && leftAlive >= rightAlive);
+    return { won, duration: Math.round(m.t), leftAlive, rightAlive };
+  }
+
+  return { rankOf, generateOpponents, startMatch, startCustomMatch, simulateRaid, tickMatch, renderMatch };
 })();

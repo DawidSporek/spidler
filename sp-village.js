@@ -24,14 +24,15 @@ const SpVillage = (() => {
     // Citadel North (Inside walls)
     { key: 'ratusz',     label: 'Ratusz',           x: 1600, y: 665,  r: 112, always: true },
     { key: 'tech',       label: 'Ośrodek',          x: 1120, y: 625,  r: 86,  always: true },
-    { key: 'koszary',    label: 'Koszary',          x: 2080, y: 625,  r: 88,  always: true },
+    { key: 'koszary',    label: 'Karczma',          x: 2080, y: 625,  r: 88,  always: true },
     { key: 'stable',     label: 'Stajnia',          x: 720,  y: 595,  r: 68,  always: false },
     { key: 'chapel',     label: 'Kaplica',          x: 2480, y: 595,  r: 68,  always: false },
     // West & East Inner Wards (Inside walls)
     { key: 'smithy',     label: 'Kuźnia',           x: 1055, y: 915,  r: 68,  always: false },
     { key: 'watchtower', label: 'Wieża',            x: 640,  y: 1265, r: 64,  always: false },
     { key: 'market',     label: 'Targowisko',       x: 2145, y: 915,  r: 70,  always: false },
-    { key: 'tavern',     label: 'Karczma',          x: 2560, y: 1265, r: 70,  always: false },
+    { key: 'guildhall',  label: 'Sala Gildii',      x: 2480, y: 930,  r: 74,  always: false },
+    { key: 'tavern',     label: 'Gospoda',          x: 2560, y: 1265, r: 70,  always: false },
     // South Inner Ward (Inside walls)
     { key: 'academy',    label: 'Akademia',         x: 1165, y: 1365, r: 70,  always: false },
     { key: 'treasury',   label: 'Skarbiec',         x: 1600, y: 1345, r: 74,  always: false },
@@ -202,16 +203,84 @@ const SpVillage = (() => {
   }
 
   const WORK_ICONS = {
-    ratusz:'📜', tech:'⚗', koszary:'⚔', goldmine:'⛏', quarry:'🪨', farm:'🌾', lumber:'🪵',
+    ratusz:'📜', tech:'⚗', koszary:'🍺', guildhall:'🛡', goldmine:'⛏', quarry:'🪨', farm:'🌾', lumber:'🪵',
     smithy:'⚒', market:'💰', watchtower:'🛡', tavern:'🍺', academy:'📚', alchemist:'🧪',
     stable:'🐎', chapel:'✨', treasury:'🪙', windmill:'🌬', deepmine:'💎', sawmill2:'🪓', fishery:'🎣',
   };
-  function workSpotAround(plot) {
-    const spreadX = Math.max(46, plot.r * 0.85);
-    return {
-      x: plot.x + (Math.random() * 2 - 1) * spreadX,
-      y: plot.y + 10 + Math.random() * 34,
-    };
+  const WALL_PTS = [
+    [CX - 540, CY - 665], [CX + 540, CY - 665], [CX + 1220, CY - 320],
+    [CX + 1280, CY - 90], [CX + 1280, CY + 90], [CX + 1230, CY + 340],
+    [CX + 560, CY + 670], [CX + 110, CY + 690], [CX - 110, CY + 690],
+    [CX - 560, CY + 670], [CX - 1230, CY + 340], [CX - 1280, CY + 90],
+    [CX - 1280, CY - 90], [CX - 1220, CY - 320],
+  ];
+  // All 11 solid fortress wall segments (East 3-4, South 7-8, West 11-12 gates stay open!)
+  const WALL_SEGS = [
+    [0, 1], [1, 2], [2, 3], [4, 5], [5, 6], [6, 7],
+    [8, 9], [9, 10], [10, 11], [12, 13], [13, 0],
+  ];
+  const GATES = [
+    { x: CX, y: CY + 690 },
+    { x: CX - 1280, y: CY },
+    { x: CX + 1280, y: CY },
+  ];
+  function isInsideWalls(x, y) {
+    return Math.hypot((x - CX) / 1230, (y - CY) / 650) < 1;
+  }
+  function pushOutOfObstacles(a, s) {
+    let hit = false;
+    // 1. Solid fortress wall segments (34px clearance)
+    for (const [ia, ib] of WALL_SEGS) {
+      const p1 = WALL_PTS[ia], p2 = WALL_PTS[ib];
+      const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
+      const len2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((a.x - p1[0]) * dx + (a.y - p1[1]) * dy) / len2));
+      const cx = p1[0] + dx * t, cy = p1[1] + dy * t;
+      const ox = a.x - cx, oy = a.y - cy;
+      const d = Math.hypot(ox, oy);
+      if (d < 34) {
+        const push = 34 - d + 1;
+        if (d > 0.01) { a.x += (ox / d) * push; a.y += (oy / d) * push; }
+        else { a.y += push; }
+        hit = true;
+      }
+    }
+    // 2. Central marble fountain
+    const fx = (a.x - CX) / 102, fy = (a.y - CY) / 56;
+    const fd = Math.hypot(fx, fy);
+    if (fd < 1) {
+      const k = 1.06 / (fd || 0.01);
+      a.x = CX + (a.x - CX) * k; a.y = CY + (a.y - CY) * k;
+      hit = true;
+    }
+    // 3. Built buildings & active construction scaffolds
+    for (const p of PLOTS) {
+      const built = p.always || (s.buildings?.[p.key] || 0) > 0 || !!s.buildingTimers?.[p.key];
+      if (!built) continue;
+      const rx = Math.max(54, p.r * 0.92), ry = Math.max(30, p.r * 0.48);
+      const bx = p.x, by = p.y - 10;
+      const ex = (a.x - bx) / rx, ey = (a.y - by) / ry;
+      const ed = Math.hypot(ex, ey);
+      if (ed < 1) {
+        const ang = ed > 0.01 ? Math.atan2(ey, ex) : Math.PI * 0.5;
+        a.x = bx + Math.cos(ang) * (rx + 4);
+        a.y = by + Math.sin(ang) * (ry + 4);
+        hit = true;
+      }
+    }
+    return hit;
+  }
+  function isClearSpot(x, y, s) {
+    return !pushOutOfObstacles({ x, y }, s);
+  }
+  function workSpotAround(plot, s) {
+    const spreadX = Math.max(58, plot.r * 0.98);
+    for (let k = 0; k < 10; k++) {
+      const x = plot.x + (Math.random() * 2 - 1) * spreadX;
+      const y = plot.y + Math.max(34, plot.r * 0.50) + Math.random() * 26;
+      if (!s || isClearSpot(x, y, s)) return { x, y };
+    }
+    return { x: plot.x, y: plot.y + Math.max(48, plot.r * 0.62) };
   }
   function drawWorkerPill(ctx, x, y, count) {
     if (!count) return;
@@ -226,49 +295,81 @@ const SpVillage = (() => {
     ctx.fillText(label, x, y + 9.5);
     ctx.restore();
   }
+  function roamSpot(s) {
+    for (let k = 0; k < 16; k++) {
+      const x = 160 + Math.random() * (WORLD_W - 320);
+      const y = 150 + Math.random() * (WORLD_H - 300);
+      if (!s || isClearSpot(x, y, s)) return { x, y };
+    }
+    return { x: CX, y: CY + 160 };
+  }
   function updateHeroes(s, t) {
     const dt = lastT ? Math.min(0.08, Math.max(0, t - lastT)) : 0.016;
     lastT = t;
     const heroes = s.roster || s.team || [];
     heroes.forEach((id, idx) => {
-      const workKey = s.villageWorkers?.[id] || 'ratusz';
-      const plot = PLOTS.find(p => p.key === workKey) || PLOTS[0];
+      const workKey = s.villageWorkers?.[id] || null;
+      const plot = workKey ? PLOTS.find(p => p.key === workKey) : null;
+      const pickSpot = () => plot ? workSpotAround(plot, s) : roamSpot(s);
       if (!heroAgents.has(id)) {
-        const sp = workSpotAround(plot);
+        const sp = pickSpot();
         heroAgents.set(id, {
-          x: sp.x, y: sp.y, tx: sp.x, ty: sp.y,
-          workKey, working: 1,
+          x: sp.x, y: sp.y, tx: sp.x, ty: sp.y, gx: null, gy: null,
+          workKey, working: workKey ? 1 : 0,
           wait: 1.0 + Math.random() * 2.2,
           dir: idx % 2 === 0 ? 1 : -1,
-          moving: 0,
+          moving: 0, stuck: 0,
         });
       }
       const a = heroAgents.get(id);
       if (a.workKey !== workKey) {
         a.workKey = workKey;
-        const sp = workSpotAround(plot);
-        if (Math.hypot(a.x - plot.x, a.y - plot.y) > 1200) { a.x = sp.x; a.y = sp.y; }
-        a.tx = sp.x; a.ty = sp.y;
+        const sp = pickSpot();
+        if (plot && Math.hypot(a.x - plot.x, a.y - plot.y) > 1200) { a.x = sp.x; a.y = sp.y; }
+        a.tx = sp.x; a.ty = sp.y; a.gx = null; a.gy = null;
         a.wait = 0; a.working = 0;
       }
       if (a.wait > 0) {
-        a.wait -= dt; a.moving = 0; a.working = 1;
+        a.wait -= dt; a.moving = 0; a.working = workKey ? 1 : 0;
         if (a.wait <= 0) {
-          const sp = workSpotAround(plot);
-          a.tx = sp.x; a.ty = sp.y; a.working = 0;
+          const sp = pickSpot();
+          a.tx = sp.x; a.ty = sp.y; a.working = 0; a.stuck = 0;
+          if (isInsideWalls(a.x, a.y) !== isInsideWalls(sp.x, sp.y)) {
+            let bestG = GATES[0], bestD = Infinity;
+            for (const g of GATES) {
+              const gd = Math.hypot(g.x - a.x, g.y - a.y) + Math.hypot(sp.x - g.x, sp.y - g.y);
+              if (gd < bestD) { bestD = gd; bestG = g; }
+            }
+            a.gx = bestG.x; a.gy = bestG.y;
+          } else {
+            a.gx = null; a.gy = null;
+          }
         }
       } else {
-        const dx = a.tx - a.x, dy = a.ty - a.y;
+        const aimX = a.gx !== null ? a.gx : a.tx;
+        const aimY = a.gy !== null ? a.gy : a.ty;
+        const dx = aimX - a.x, dy = aimY - a.y;
         const d = Math.hypot(dx, dy);
-        if (d < 6) { a.moving = 0; a.working = 1; a.wait = 1.8 + Math.random() * 2.8; }
-        else {
+        if (d < 10) {
+          if (a.gx !== null) { a.gx = null; a.gy = null; }
+          else { a.moving = 0; a.working = workKey ? 1 : 0; a.wait = 1.6 + Math.random() * 2.6; }
+        } else {
           const speed = 56 + (id % 3) * 10;
+          const prevX = a.x, prevY = a.y;
           a.x += (dx / d) * speed * dt;
           a.y += (dy / d) * speed * dt;
+          const collided = pushOutOfObstacles(a, s);
+          if (collided && Math.hypot(a.x - prevX, a.y - prevY) < speed * dt * 0.35) {
+            a.stuck = (a.stuck || 0) + dt;
+            if (a.stuck > 0.65) { a.gx = null; a.gy = null; a.wait = 0.2; a.stuck = 0; }
+          } else {
+            a.stuck = 0;
+          }
           if (Math.abs(dx) > 1.5) a.dir = dx >= 0 ? 1 : -1;
           a.moving = 1; a.working = 0;
         }
       }
+      pushOutOfObstacles(a, s);
     });
   }
 
@@ -848,7 +949,7 @@ const SpVillage = (() => {
     }
     ctx.restore();
     drawSmoke(ctx, x + 41, y - 124, t, 0.7);
-    drawBadge(ctx, x, y - (hasKeys ? 150 : 116), 'Koszary', hasKeys ? '#ffe259' : '#ff8e70', `🗝 ${s.heroKeys || 0}`);
+    drawBadge(ctx, x, y - (hasKeys ? 150 : 116), 'Karczma', hasKeys ? '#ffe259' : '#ff8e70', `🗝 ${s.heroKeys || 0}`);
   }
 
   function drawEmptyPlot(ctx, x, y, label, t, isHover) {
@@ -969,12 +1070,93 @@ const SpVillage = (() => {
   }
 
   // ===== 9 UNIQUE DETAILED ARCHITECTURAL MODELS =====
+  function drawScaffolding(ctx, x, y, label, leftSec, progress, t) {
+    drawCastShadow(ctx, x, y + 6, 66, 26);
+    ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
+    // Packed dirt construction base & stone foundation blocks
+    ctx.fillStyle = '#9c7848'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 4, 58, 22, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#a8a298';
+    ctx.fillRect(-38, -14, 76, 18); ctx.strokeRect(-38, -14, 76, 18);
+    ctx.fillStyle = '#c4beb2';
+    ctx.fillRect(-30, -28, 30, 14); ctx.strokeRect(-30, -28, 30, 14);
+    ctx.fillRect(4, -24, 24, 10); ctx.strokeRect(4, -24, 24, 10);
+
+    // Timber vertical scaffolding poles + cross-braces + elevated planks
+    ctx.strokeStyle = '#6e4320'; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    for (const px of [-42, -14, 14, 42]) {
+      ctx.beginPath(); ctx.moveTo(px, 8); ctx.lineTo(px, -64); ctx.stroke();
+    }
+    // Cross X braces
+    ctx.strokeStyle = '#8f592c'; ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(-42, 4); ctx.lineTo(-14, -56); ctx.moveTo(-14, 4); ctx.lineTo(-42, -56);
+    ctx.moveTo(14, 4); ctx.lineTo(42, -56); ctx.moveTo(42, 4); ctx.lineTo(14, -56);
+    ctx.stroke();
+    // Wooden horizontal scaffold decks
+    ctx.fillStyle = '#c98e4c'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.fillRect(-48, -32, 96, 7); ctx.strokeRect(-48, -32, 96, 7);
+    ctx.fillRect(-46, -60, 92, 7); ctx.strokeRect(-46, -60, 92, 7);
+
+    // Animated wooden crane arm & hammering spark
+    const swing = Math.sin(t * 3.2) * 5;
+    ctx.strokeStyle = '#5c3618'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(36, -60); ctx.lineTo(36, -86); ctx.lineTo(6, -80); ctx.stroke();
+    ctx.strokeStyle = '#e8d8b0'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.moveTo(12, -81); ctx.lineTo(12 + swing * 0.4, -44); ctx.stroke();
+    // Spark burst
+    const sp = Math.abs(Math.sin(t * 7));
+    if (sp > 0.5) {
+      ctx.fillStyle = '#ffe259';
+      ctx.beginPath(); ctx.arc(-6, -34, 4 * sp, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Progress bar above scaffolding
+    ctx.fillStyle = 'rgba(14, 20, 32, 0.88)'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-40, -96, 80, 10, 5); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffd84d';
+    ctx.beginPath(); ctx.roundRect(-38, -94, Math.max(4, 76 * Math.max(0, Math.min(1, progress))), 6, 3); ctx.fill();
+
+    ctx.restore();
+    const m = Math.floor(leftSec / 60), sc = Math.max(0, Math.ceil(leftSec % 60));
+    const tStr = m + ':' + (sc < 10 ? '0' : '') + sc;
+    drawBadge(ctx, x, y - 114, label, '#ffd84d', '🔨 ' + tStr);
+  }
+
   function drawCustomBuilding(ctx, x, y, key, label, lv, t) {
     drawCastShadow(ctx, x, y + 6, 62, 25);
     ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round';
     let badgeY = -98, accent = '#ffe16b';
 
-    if (key === 'farm') {
+    if (key === 'guildhall') {
+      accent = '#6ecbff'; badgeY = -124;
+      // Grand stone guild hall with royal blue-and-gold roof & heraldic crest!
+      ctx.fillStyle = '#e8dec8'; ctx.strokeStyle = INK; ctx.lineWidth = 2.6;
+      ctx.fillRect(-46, -46, 92, 50); ctx.strokeRect(-46, -46, 92, 50);
+      // Side stone pillars
+      ctx.fillStyle = '#cfc4ad';
+      ctx.fillRect(-52, -52, 12, 56); ctx.strokeRect(-52, -52, 12, 56);
+      ctx.fillRect(40, -52, 12, 56); ctx.strokeRect(40, -52, 12, 56);
+      // Royal blue shingled pitched roof
+      drawShingledRoof(ctx, () => {
+        ctx.beginPath(); ctx.moveTo(-56, -46); ctx.lineTo(0, -92); ctx.lineTo(56, -46); ctx.closePath();
+      }, '#2c68bd', 'rgba(160,220,255,0.35)', 'rgba(14,32,70,0.52)', -56, -92, 112, 46, 5);
+      // Golden roof spire & crest
+      ctx.fillStyle = '#ffd84d'; ctx.strokeStyle = INK; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(-10, -84); ctx.lineTo(0, -104); ctx.lineTo(10, -84); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Arched oak guild doors
+      ctx.fillStyle = '#5c361a';
+      ctx.beginPath(); ctx.roundRect(-14, -22, 28, 26, [12, 12, 0, 0]); ctx.fill(); ctx.stroke();
+      // Heraldic golden shield emblem above door
+      ctx.fillStyle = '#ffd84d';
+      ctx.beginPath(); ctx.moveTo(-9, -42); ctx.lineTo(9, -42); ctx.lineTo(9, -32); ctx.lineTo(0, -25); ctx.lineTo(-9, -32); ctx.closePath(); ctx.fill(); ctx.stroke();
+      // Fluttering guild banners on left & right
+      const wv = Math.sin(t * 5) * 2.5;
+      for (const bx of [-34, 34]) {
+        ctx.fillStyle = '#e0483a';
+        ctx.beginPath(); ctx.moveTo(bx - 6, -44); ctx.lineTo(bx + 6, -44); ctx.lineTo(bx + 6 + wv * 0.4, -20); ctx.lineTo(bx, -26); ctx.lineTo(bx - 6 + wv * 0.4, -20); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    } else if (key === 'farm') {
       accent = '#ffe16b'; badgeY = -126;
       // Golden wheat patch
       ctx.fillStyle = '#8b6832'; ctx.strokeStyle = INK; ctx.lineWidth = 1.8;
@@ -1472,6 +1654,7 @@ const SpVillage = (() => {
       const def = typeof SpCore !== 'undefined' ? SpCore.buildingDefs.find(b => b.key === p.key) : null;
       const reqTh = def?.reqTh || 1;
       const locked = !p.always && (s.townHall || 1) < reqTh;
+      const bTimer = s.buildingTimers?.[p.key];
       drawSelectionRing(ctx, p.x, p.y, p.r * 1.02, p.r * 0.46, selectedPlot === p.key, hoverPlot === p.key, t);
       items.push({
         y: p.y,
@@ -1479,6 +1662,11 @@ const SpVillage = (() => {
           if (p.key === 'ratusz') drawTownHall(ctx, p.x, p.y, lv, t);
           else if (p.key === 'tech') drawTechCenter(ctx, p.x, p.y, s, t);
           else if (p.key === 'koszary') drawBarracks(ctx, p.x, p.y, s, t);
+          else if (bTimer && bTimer.endsAt > Date.now()) {
+            const leftSec = Math.max(0, (bTimer.endsAt - Date.now()) / 1000);
+            const prog = 1 - leftSec / Math.max(1, bTimer.totalSec || 15);
+            drawScaffolding(ctx, p.x, p.y, p.label, leftSec, prog, t);
+          }
           else if (locked && lv <= 0) drawLockedPlot(ctx, p.x, p.y, p.label, reqTh);
           else if (lv <= 0) drawEmptyPlot(ctx, p.x, p.y, p.label, t, hoverPlot === p.key);
           else if (p.key === 'goldmine') drawGoldMine(ctx, p.x, p.y, lv, t);
@@ -1487,7 +1675,7 @@ const SpVillage = (() => {
           else if (p.key === 'tavern') drawTavern(ctx, p.x, p.y, lv, t);
           else drawCustomBuilding(ctx, p.x, p.y, p.key, p.label, lv, t);
           const wCnt = typeof SpCore !== 'undefined' && SpCore.workersAt ? SpCore.workersAt(s, p.key).length : 0;
-          if (wCnt > 0 && (p.always || lv > 0)) drawWorkerPill(ctx, p.x, p.y + 12, wCnt);
+          if (wCnt > 0 && (p.always || lv > 0) && !(bTimer && bTimer.endsAt > Date.now())) drawWorkerPill(ctx, p.x, p.y + 12, wCnt);
         },
       });
     }
@@ -1498,7 +1686,7 @@ const SpVillage = (() => {
       items.push({ y: pr.y, draw: () => drawTownProp(ctx, pr, t) });
     }
 
-    // Working chibi heroes assigned right around their buildings!
+    // Assigned heroes walk around their buildings; unassigned new heroes stroll freely around the village!
     (s.roster || s.team || []).forEach((id, j) => {
       const a = heroAgents.get(id);
       const h = SP.heroes[id];
@@ -1566,5 +1754,15 @@ const SpVillage = (() => {
     ctx.restore();
   }
 
-  return { WORLD_W, WORLD_H, PLOTS, render, hitTest, panBy, zoomAt, resetCamera };
+  function plotScreenPos(key, viewHeight) {
+    const p = PLOTS.find(x => x.key === key);
+    if (!p) return null;
+    const cx = 500, cy = viewHeight / 2;
+    return {
+      lx: (p.x - cam.x) * cam.zoom + cx,
+      ly: (p.y - 78 - cam.y) * cam.zoom + cy,
+    };
+  }
+
+  return { WORLD_W, WORLD_H, PLOTS, render, hitTest, plotScreenPos, panBy, zoomAt, resetCamera };
 })();

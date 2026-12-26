@@ -20,7 +20,26 @@ const SpTopHeroes = (() => {
   };
 
   function getHeroStyle(h) {
-    return HERO_STYLES[h?.name] || HERO_STYLES.Kael;
+    if (!h) return HERO_STYLES.Kael;
+    if (HERO_STYLES[h.name]) return HERO_STYLES[h.name];
+    const w = h.weapon || (h.type === 'fire' ? 'fireStaff' : h.type === 'ice' ? 'iceWand' : h.type === 'storm' || h.type === 'buffer' ? 'stormOrb' : h.type === 'summoner' ? 'scythe' : h.type === 'ranged' ? 'bow' : 'sword');
+    const a = h.anim || (w === 'bow' ? 'bowdraw' : w === 'longbow' ? 'leapbow' : w === 'crossbow' ? 'snipe' : w === 'axe' ? 'whirl' : w === 'hammer' ? 'smash' : w === 'spear' ? 'thrust' : w === 'daggers' ? 'flurry' : w === 'scythe' ? 'reap' : w === 'fireStaff' ? 'pillar' : w === 'iceWand' ? 'frostspin' : w === 'stormOrb' ? 'levitate' : 'slash');
+    return {
+      hair: h.hair || '#8a684a',
+      outfit: h.color || '#5e7da6',
+      cape: h.band || h.color || '#3d5278',
+      trim: '#ffe27a',
+      iris: h.eye || '#5aa3d6',
+      weapon: w,
+      anim: a,
+      hat: h.hat,
+      elf: h.elf,
+      wild: h.wild,
+      beard: h.beard,
+      leaf: h.leaf,
+      band: h.band,
+      orb: h.color || '#ffe27a'
+    };
   }
 
   function loadImg(cache, key, src) {
@@ -1639,20 +1658,28 @@ const SpTopHeroes = (() => {
   }
 
   function drawSlashBurst(c, x, y, t, color) {
-    c.save(); c.globalAlpha = Math.max(0, 1 - t * 0.9);
+    c.save(); c.globalAlpha = Math.max(0, (1 - t) * 0.42);
     c.translate(x, y);
-    // Double comic sweeping crescent arcs
-    for (let j = 0; j < 2; j++) {
-      c.strokeStyle = INK; c.lineWidth = 14 * (1 - t) + 3;
-      c.beginPath(); c.arc(0, -14, 34 + t * 48 + j * 14, -1.6 + t * 2.1, 0.9 + t * 2.1); c.stroke();
-      c.strokeStyle = j === 0 ? color : '#fffef0'; c.lineWidth = 8 * (1 - t) + 2;
-      c.beginPath(); c.arc(0, -14, 34 + t * 48 + j * 14, -1.6 + t * 2.1, 0.9 + t * 2.1); c.stroke();
-    }
-    if (t > 0.15) drawExplosion(c, 22, -16, (t - 0.15) / 0.85, color, '#fffef0', 30);
+    c.lineCap = 'round';
+    // Subtle, crisp single crescent slash so melee warriors never obscure enemies
+    c.strokeStyle = INK; c.lineWidth = 5 * (1 - t) + 1.5;
+    c.beginPath(); c.arc(0, -14, 20 + t * 22, -1.25 + t * 1.6, 0.55 + t * 1.6); c.stroke();
+    c.strokeStyle = color || '#fff4c2'; c.lineWidth = 3 * (1 - t) + 1;
+    c.beginPath(); c.arc(0, -14, 20 + t * 22, -1.25 + t * 1.6, 0.55 + t * 1.6); c.stroke();
     c.restore();
   }
 
   function drawSkillFx(c, e, p, source, points) {
+    c.save();
+    c.globalAlpha *= (e.skill ? 0.72 : 0.56);
+    try {
+      drawSkillFxInner(c, e, p, source, points);
+    } finally {
+      c.restore();
+    }
+  }
+
+  function drawSkillFxInner(c, e, p, source, points) {
     const fx = e.fx || 'melee';
     const hero = SP.heroes[e.hero] || {};
     const pos = points[0] || { x: source.x + 80, y: source.y };
@@ -1788,6 +1815,95 @@ const SpTopHeroes = (() => {
     drawSlashBurst(c, source.x + 16, source.y - 8, p, e.color || '#ffe26a');
   }
 
+  function drawMapleDamage(c, x, y, text, opts = {}) {
+    const str = String(text);
+    const style = opts.style || 'normal';
+    const p = Math.max(0, Math.min(1, opts.p ?? 0.3));
+    const baseSize = style === 'crit' ? 34 : style === 'normal' ? 28 : 22;
+    const fontSize = Math.round(baseSize * (opts.scale || 1));
+    // Pop-in bounce (0.55 -> 1.24 -> 1.0) & smooth late fade
+    const bounce = p < 0.14 ? 0.55 + (p / 0.14) * 0.69 : p < 0.28 ? 1.24 - ((p - 0.14) / 0.14) * 0.24 : 1.0;
+    const alpha = (p > 0.72 ? Math.max(0, 1 - (p - 0.72) / 0.28) : 1) * (opts.alpha ?? 0.78);
+    if (alpha <= 0.02) return;
+
+    const pal = style === 'crit'
+      ? { top: '#ff2436', mid: '#ff2b78', bot: '#ff69d9', rim: '#ffffff', ink: '#29081c' }
+      : style === 'heal'
+      ? { top: '#e2ff99', mid: '#52f27a', bot: '#18a852', rim: '#ffffff', ink: '#0d2b18' }
+      : style === 'enemy'
+      ? { top: '#ffb0c4', mid: '#f03e5c', bot: '#9e1938', rim: '#ffe8ee', ink: '#240812' }
+      : { top: '#fff89c', mid: '#ffbf24', bot: '#ff6d0a', rim: '#ffffff', ink: '#2b1204' };
+
+    const advance = fontSize * 0.60;
+    const totalW = (str.length - 1) * advance;
+
+    c.save();
+    c.globalAlpha = alpha;
+    c.translate(x, y);
+    c.scale(bounce, bounce);
+
+    // Classic MapleStory jagged crit starburst behind the first digit!
+    if (style === 'crit') {
+      c.save();
+      c.translate(-totalW / 2 - fontSize * 0.24, -fontSize * 0.26);
+      const spikes = 10, rOut = fontSize * 0.52, rIn = fontSize * 0.24;
+      c.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const ang = (i * Math.PI) / spikes - 0.2;
+        const r = i % 2 === 0 ? rOut : rIn;
+        const sx = Math.cos(ang) * r, sy = Math.sin(ang) * r;
+        if (i === 0) c.moveTo(sx, sy); else c.lineTo(sx, sy);
+      }
+      c.closePath();
+      c.fillStyle = '#ff9d1c';
+      c.strokeStyle = '#29081c';
+      c.lineWidth = 3;
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#fff599';
+      c.beginPath(); c.arc(0, 0, rIn * 0.65, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+
+    c.font = `900 ${fontSize}px "Arial Black", "Impact", "Trebuchet MS", system-ui, sans-serif`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+
+    const grad = c.createLinearGradient(0, -fontSize * 0.48, 0, fontSize * 0.46);
+    grad.addColorStop(0, pal.top);
+    grad.addColorStop(0.52, pal.mid);
+    grad.addColorStop(1, pal.bot);
+
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      const dx = -totalW / 2 + i * advance;
+      const dy = (i % 2 === 0 ? -2.2 : 2.2);
+      const tilt = (i % 2 === 0 ? -0.055 : 0.055);
+      c.save();
+      c.translate(dx, dy);
+      c.rotate(tilt);
+
+      // 1. Thick dark outer 3D outline
+      c.lineWidth = Math.max(5, fontSize * 0.28);
+      c.strokeStyle = pal.ink;
+      c.strokeText(ch, 0, 2.2);
+      c.strokeText(ch, 0, 0);
+
+      // 2. Signature MapleStory crisp white glossy rim
+      c.lineWidth = Math.max(2.6, fontSize * 0.13);
+      c.strokeStyle = pal.rim;
+      c.strokeText(ch, 0, 0);
+
+      // 3. Vivid vertical gradient fill
+      c.fillStyle = grad;
+      c.fillText(ch, 0, 0);
+
+      c.restore();
+    }
+    c.restore();
+  }
+
   function drawDamageText(c, x, y, text, color) {
     c.save();
     c.font = '900 18px "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
@@ -1821,21 +1937,93 @@ const SpTopHeroes = (() => {
     }
   }
 
-  function drawSummon(c, x, y, id, t) {
-    const col = SP.summons[id].color;
+  function drawSummon(c, x, y, id, t, sc = 1) {
+    const sm = SP.summons[id] || SP.summons[0];
+    const col = sm.color;
+    const kind = sm.kind || 'heal';
+    const flap = Math.sin(t * 7 + id) * 0.25;
     c.save();
-    c.translate(x, y + Math.sin(t * 3 + id) * 5);
+    c.translate(x, y + Math.sin(t * 3.4 + id) * 5);
+    c.scale(sc, sc);
     c.lineJoin = 'round'; c.lineCap = 'round';
-    for (const side of [-1, 1]) {
-      c.save(); c.scale(side, 1);
-      c.beginPath(); c.moveTo(4, -2); c.quadraticCurveTo(22, -16, 18, 2); c.quadraticCurveTo(12, 8, 4, 3); c.closePath();
-      outlinePath(c, '#fffdf0', 2.4); c.restore();
+
+    // Soft glowing elemental halo behind spirit
+    const g = c.createRadialGradient(0, 0, 4, 0, 0, 26);
+    g.addColorStop(0, col + '88'); g.addColorStop(1, col + '00');
+    c.fillStyle = g; c.beginPath(); c.arc(0, 0, 26, 0, Math.PI * 2); c.fill();
+
+    if (kind === 'phoenix') {
+      // Blazing golden-orange Phoenix with wide flame wings & tail crest!
+      for (const side of [-1, 1]) {
+        c.save(); c.scale(side, 1); c.rotate(flap);
+        c.beginPath(); c.moveTo(4, -2); c.quadraticCurveTo(26, -22, 24, -2); c.quadraticCurveTo(18, 10, 4, 5); c.closePath();
+        outlinePath(c, '#ff7a29', 2.4);
+        c.beginPath(); c.moveTo(6, -1); c.quadraticCurveTo(18, -13, 17, -1); c.closePath();
+        c.fillStyle = '#ffe566'; c.fill();
+        c.restore();
+      }
+      c.beginPath(); c.moveTo(-6, 8); c.lineTo(0, 20); c.lineTo(6, 8); c.closePath(); outlinePath(c, '#ff5938', 2);
+      c.beginPath(); c.arc(0, 0, 11.5, 0, Math.PI * 2); outlinePath(c, '#ffbe33', 2.6);
+      c.beginPath(); c.moveTo(-4, -10); c.lineTo(0, -18); c.lineTo(4, -10); c.closePath(); outlinePath(c, '#ffe866', 2);
+    } else if (kind === 'dragon') {
+      // Winged Storm Dragonling with bat wings & lightning horns!
+      for (const side of [-1, 1]) {
+        c.save(); c.scale(side, 1); c.rotate(flap * 1.1);
+        c.beginPath(); c.moveTo(5, -2); c.lineTo(24, -16); c.lineTo(22, 2); c.lineTo(14, 0); c.lineTo(12, 7); c.lineTo(5, 4); c.closePath();
+        outlinePath(c, '#7a3ec4', 2.4);
+        c.restore();
+      }
+      c.beginPath(); c.moveTo(-8, -9); c.lineTo(-14, -19); c.lineTo(-3, -11); c.closePath(); outlinePath(c, '#ffe266', 2);
+      c.beginPath(); c.moveTo(8, -9); c.lineTo(14, -19); c.lineTo(3, -11); c.closePath(); outlinePath(c, '#ffe266', 2);
+      c.beginPath(); c.arc(0, 0, 12, 0, Math.PI * 2); outlinePath(c, col, 2.6);
+    } else if (kind === 'shield') {
+      // Floating Runic Crystal Golem with orbiting stone plates!
+      for (const side of [-1, 1]) {
+        const ox = side * (16 + Math.sin(t * 4) * 2);
+        c.beginPath(); c.roundRect(ox - 5, -8, 10, 16, 3); outlinePath(c, '#4f8db8', 2.2);
+      }
+      c.beginPath(); c.moveTo(0, -16); c.lineTo(13, -4); c.lineTo(10, 12); c.lineTo(0, 16); c.lineTo(-10, 12); c.lineTo(-13, -4); c.closePath();
+      outlinePath(c, col, 2.6);
+      c.fillStyle = '#e0fbff'; c.beginPath(); c.moveTo(0, -11); c.lineTo(6, -3); c.lineTo(0, 4); c.lineTo(-6, -3); c.closePath(); c.fill();
+    } else if (kind === 'angel') {
+      // Radiant 6-winged Celestial Guardian with golden crown halo!
+      c.strokeStyle = '#ffe566'; c.lineWidth = 2.6;
+      c.beginPath(); c.ellipse(0, -17, 10, 3.5, 0, 0, Math.PI * 2); c.stroke();
+      for (const side of [-1, 1]) {
+        for (const row of [-1, 0, 1]) {
+          c.save(); c.scale(side, 1); c.rotate(flap + row * 0.28);
+          c.beginPath(); c.moveTo(5, row * 3); c.quadraticCurveTo(24, -10 + row * 6, 20, 4 + row * 6); c.quadraticCurveTo(12, 8 + row * 5, 5, 4 + row * 3); c.closePath();
+          outlinePath(c, row === 0 ? '#fff7e6' : '#ffd1e3', 2);
+          c.restore();
+        }
+      }
+      c.beginPath(); c.arc(0, 0, 11.5, 0, Math.PI * 2); outlinePath(c, col, 2.6);
+    } else if (kind === 'mana') {
+      // Water-Crystal Sprite with orbiting aqua droplets!
+      for (let k = 0; k < 3; k++) {
+        const a = t * 3 + (k * Math.PI * 2) / 3;
+        c.beginPath(); c.arc(Math.cos(a) * 18, Math.sin(a) * 10, 3.5, 0, Math.PI * 2); outlinePath(c, '#a8f0ff', 1.6);
+      }
+      c.beginPath(); c.moveTo(0, -16); c.quadraticCurveTo(14, -2, 11, 8); c.quadraticCurveTo(0, 15, -11, 8); c.quadraticCurveTo(-14, -2, 0, -16); c.closePath();
+      outlinePath(c, col, 2.6);
+    } else {
+      // Emerald Life Fairy with shimmering butterfly wings + crown leaf!
+      for (const side of [-1, 1]) {
+        c.save(); c.scale(side, 1); c.rotate(flap);
+        c.beginPath(); c.moveTo(4, -2); c.quadraticCurveTo(24, -18, 20, 1); c.quadraticCurveTo(13, 9, 4, 3); c.closePath();
+        outlinePath(c, '#e8fff0', 2.4);
+        c.restore();
+      }
+      c.beginPath(); c.arc(0, 0, 11.5, 0, Math.PI * 2); outlinePath(c, col, 2.6);
+      c.beginPath(); c.ellipse(0, -13, 4.5, 2.5, -0.3, 0, Math.PI * 2); outlinePath(c, '#a8ff78', 1.8);
     }
-    c.beginPath(); c.arc(0, 0, 11, 0, Math.PI * 2); outlinePath(c, col, 2.8);
-    c.beginPath(); c.arc(-3.5, -3.5, 3, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,0.75)'; c.fill();
+
+    // Cute expressive cartoon eyes & specular highlight
+    c.beginPath(); c.arc(-4, -4, 2.8, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,0.78)'; c.fill();
     c.fillStyle = INK;
-    c.beginPath(); c.arc(-3.5, -0.5, 1.8, 0, Math.PI * 2); c.fill();
-    c.beginPath(); c.arc(3.5, -0.5, 1.8, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(-3.6, -0.5, 2, 0, Math.PI * 2); c.arc(3.6, -0.5, 2, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#fff';
+    c.beginPath(); c.arc(-4.2, -1.2, 0.8, 0, Math.PI * 2); c.arc(3, -1.2, 0.8, 0, Math.PI * 2); c.fill();
     c.restore();
   }
 
@@ -2226,6 +2414,7 @@ const SpTopHeroes = (() => {
     drawExplosion,
     drawLightning,
     drawSkillFx,
+    drawMapleDamage,
     drawDamageText,
     drawHeroBars,
     drawEnemyBar,

@@ -28,10 +28,27 @@ const SpWorld=(()=>{
   const unlocks=[5,12,25,40],cooldowns=[10,11.5,13,14.5],manaCosts=[20,25,30,35];
   // Exactly one area ability per hero.
   const areaIndex=[0,1,0,1,3,1,2,1,0,2,0,1];
-  const skills=id=>(abilityRows[id]||abilityRows[0]).map(([name,fx,mult],i)=>({
-    name,fx,mult,targets:i===(areaIndex[id]??0)?8:1,level:unlocks[i],
-    cooldown:cooldowns[i],mana:manaCosts[i]
-  }));
+  const roleTemplates={
+    summoner:[['Przyzwanie Cienia','chain',1.8,2],['Krąg Duchów','electric',2.3,3],['Rój Przywołańców','thunder',2.9,4],['Klątwa Otchłani','lightning',3.5,5]],
+    buffer:  [['Aura Mocy','nature',1.6,2],['Pieśń Odwagi','ringfire',2.1,3],['Święta Fala','electric',2.7,4],['Błogosławieństwo','volley',3.3,5]],
+    fire:    [['Kula Ognia','fireball',1.9,1],['Krąg Płomieni','ringfire',2.3,3],['Deszcz Meteorów','meteor',2.9,4],['Erupcja','eruption',3.5,5]],
+    ice:     [['Lodowe Kolce','iceground',1.9,2],['Lodowa Nova','icenova',2.3,3],['Zamieć','blizzard',2.9,4],['Lodowiec','glacier',3.5,5]],
+    storm:   [['Piorun','lightning',2.0,1],['Łańcuch Burzy','chain',2.3,3],['Pole Energii','electric',2.9,4],['Nawałnica','thunder',3.5,5]],
+    ranged:  [['Wielostrzał','multishot',1.8,3],['Celny Strzał','charged',2.4,1],['Deszcz Strzał','arrowrain',2.9,4],['Salwa Światła','volley',3.4,5]],
+    melee:   [['Wir Ostrza','spin',1.8,2],['Wstrząs Ziemi','quake',2.4,3],['Furia Bojowa','fury',2.9,2],['Pęknięcie Areny','rupture',3.5,5]]
+  };
+  const skills=id=>{
+    const h=SP.heroes[id];
+    const baseHits=h?.hits||3;
+    const row=abilityRows[id]||(roleTemplates[h?.type]||roleTemplates.melee).map((r,i)=>i===0&&h?.skill?[h.skill,r[1],r[2],r[3]]:r);
+    const aIdx=areaIndex[id]??(id%3);
+    const tierAdd=[1,2,3,5];
+    return row.map(([name,fx,mult],i)=>({
+      name,fx,mult,targets:i===aIdx?8:1,level:unlocks[i],
+      cooldown:cooldowns[i],mana:manaCosts[i],
+      hits:Math.min(10,baseHits+tierAdd[i]+((id+i)%2))
+    }));
+  };
   const regionOf=stage=>Math.floor(stage/20);
   const loc=stage=>{
     const region=regionOf(stage),sub=stage%20,[name,theme]=regions[region];
